@@ -59,3 +59,12 @@ The five canonical roles, each label string equal to its name. See `docs/agents/
 ### Domain docs
 
 Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Skills that put anything on the machine
+
+A skill that registers a scheduled task, installs a service, or needs an
+environment variable, a secret or state file outside git, or a CLI sign-in
+documents it in its own `SKILL.md`, in the same PR: how to set it up again on a
+new PC, and what it needs. Add it to the home repo's `docs/pc-rebuild.md`
+checklist too, and the consuming repo's PC doc lists its own instance (such as
+the pickup task's name and time). Removing one takes it out of each.
