@@ -32,8 +32,8 @@ EOF
 }
 
 question_ids() {
-  tr -d '\r\n' < "$QUESTIONS" | grep -o '"[a-z_]*"[[:space:]]*:[[:space:]]*{[[:space:]]*"type"[[:space:]]*:[[:space:]]*"noul"' |
-    sed 's/^"\([a-z_]*\)".*/\1/'
+  tr -d '\r\n' < "$QUESTIONS" | grep -o '"[a-z0-9_]*"[[:space:]]*:[[:space:]]*{[[:space:]]*"type"[[:space:]]*:[[:space:]]*"noul"' |
+    sed 's/^"\([a-z0-9_]*\)".*/\1/'
 }
 
 # Allowlist: a file is eligible only if it is prose docs AND hits no pattern for something a program,
@@ -79,8 +79,8 @@ parse() {
   body=$(tr -d '\r\n')
   printf '%s' "$body" | grep -o '"model"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n1 | sed 's/.*"\([^"]*\)"$/model=\1/'
   printf '%s' "$body" |
-    grep -o '"[a-z_]*"[[:space:]]*:[[:space:]]*{[^{}]*"noul"[[:space:]]*:[[:space:]]*[0-9.eE+-]*' |
-    sed 's/^"\([a-z_]*\)".*"noul"[[:space:]]*:[[:space:]]*\([0-9.eE+-]*\)$/\1=\2/'
+    grep -o '"[a-z0-9_]*"[[:space:]]*:[[:space:]]*{[^{}]*"noul"[[:space:]]*:[[:space:]]*[0-9.eE+-]*' |
+    sed 's/^"\([a-z0-9_]*\)".*"noul"[[:space:]]*:[[:space:]]*\([0-9.eE+-]*\)$/\1=\2/'
 }
 
 ask() {

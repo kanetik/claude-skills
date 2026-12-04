@@ -17,10 +17,10 @@
   },
   "changes_user_facing_text": {
     "type": "noul",
-    "instructions": "Does `diff` change text that end users of the product see, such as app screens, store listings, or website pages?",
+    "instructions": "Does `diff` edit text that is shown inside the product itself, such as on app screens, in a store listing, or on the product's website?",
     "criteria": {
-      "true": "The edited text is shown to people who use the product, not only to people who work on it",
-      "false": "The edited text is read only by the people who develop or maintain the project, such as a contributor guide or code documentation"
+      "true": "The edited text appears in the shipped app, its store listing, or its website",
+      "false": "The edited text appears only in the project's own files, such as a README, a guide, or code documentation"
     }
   },
   "description_matches_diff": {
