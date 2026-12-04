@@ -1,0 +1,13 @@
+{
+  "model": "jev-1.14.0",
+  "answers": {
+    "changes_behaviour": {"type": "noul", "noul": 0.04},
+    "changes_stated_fact": {"noul": 0.12, "type": "noul"},
+    "changes_user_facing_text": {
+      "type": "noul",
+      "noul": 0.02
+    },
+    "description_matches_diff": {"type": "noul", "noul": 0.93}
+  },
+  "usage": {"input_tokens": 512, "output_tokens": 40}
+}
