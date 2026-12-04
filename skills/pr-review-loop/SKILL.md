@@ -145,9 +145,11 @@ Off unless the merged config sets `triage: true`, and then only for a PR whose o
 
 **It decides once per PR, and the decision lives on the PR.** First read the record: `sh ${CLAUDE_SKILL_DIR}/scripts/triage.sh record <owner>/<repo> <num>` prints `<outcome> <sha>` from the newest triage comment by the authenticated account (a record anyone else wrote is ignored, for the reason step 2 gives about skeptic's), or nothing.
 
-- **A record whose sha is the current HEAD** → its outcome stands while the PR has no unresolved feedback (step 1's test) beyond what this run is handling. Any other feedback → `loop`: a triage ending must never leave a review unanswered, and taking a PR out of draft often brings one.
+- **A record whose sha is the current HEAD** → its outcome stands.
 - **A record whose sha is not HEAD** → `loop`. The PR changed after it was triaged; never triage again.
 - **No record** → `sh ${CLAUDE_SKILL_DIR}/scripts/triage.sh run <owner>/<repo> <num> > <tmp>/triage.md`. Its last line is `outcome=<ready|single|loop>`; post every line before it with `gh pr comment <num> --body-file`. That comment is the record, and it shows the rules hit and each answer.
+
+**Then, whatever the outcome, recorded or fresh: unresolved feedback on the PR makes it `loop`.** Use step 1's test, on all three surfaces; the intent and triage comments are the loop's own and do not count, and in a `single` run neither do the threads its own skeptic pass posted. A triage ending must never leave a review unanswered: the script sees only formal reviews and review comments, and taking a PR out of draft often brings a review.
 
 The script decides; you do not second-guess it in either direction. Layer 1 is code: anything but a small change to prose docs — code, build or CI files, instruction files (`AGENTS.md`, `CLAUDE.md`, `.github/`, `.gemini/`, skills, hooks), store and privacy files, a PR with no description, or one that already has reviews — is `loop`, and Jev is not asked. Layer 2 asks Jev the yes/no questions in `scripts/triage-questions.json` over the title, description and diff, and code maps the answers: every risk question a clear no and the description a clear match → `ready`; any clear red flag → `loop`; anything between → `single`. A missing key, a failed call or a missing answer is `loop`, never a no. Thresholds and patterns live in `scripts/triage.sh`; question wording lives only in the JSON file.
 
