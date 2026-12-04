@@ -79,8 +79,9 @@ parse() {
   body=$(tr -d '\r\n')
   printf '%s' "$body" | grep -o '"model"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n1 | sed 's/.*"\([^"]*\)"$/model=\1/'
   printf '%s' "$body" |
-    grep -o '"[a-z0-9_]*"[[:space:]]*:[[:space:]]*{[^{}]*"noul"[[:space:]]*:[[:space:]]*[0-9.eE+-]*' |
-    sed 's/^"\([a-z0-9_]*\)".*"noul"[[:space:]]*:[[:space:]]*\([0-9.eE+-]*\)$/\1=\2/'
+    grep -o '"[a-z0-9_]*"[[:space:]]*:[[:space:]]*{[^{}]*}' |
+    grep '"type"[[:space:]]*:[[:space:]]*"noul"' |
+    sed -n 's/^"\([a-z0-9_]*\)".*"noul"[[:space:]]*:[[:space:]]*\([0-9.eE+-]*\).*$/\1=\2/p'
 }
 
 ask() {

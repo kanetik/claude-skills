@@ -74,7 +74,8 @@ whole_change_taper: 1
 # out of draft (`gh pr ready`). Off by default because changing a PR's draft state is outward-facing
 # -- it notifies reviewers, and where the repo requires reviews it changes what can merge --
 # so it is opted into rather than assumed. No other terminal state of the loop touches the draft
-# state (`triage` below undrafts before any loop runs, under its own opt-in):
+# state (`triage` below undrafts on its `ready` outcome, under its own opt-in; its `single`
+# outcome undrafts only as this key would):
 # a paused run has a question outstanding, a capped one is the opposite of ready, and an
 # unreviewed one is exactly what the convergence invariant exists to catch.
 #
@@ -86,8 +87,9 @@ whole_change_taper: 1
 mark_ready_on_convergence: false
 
 # Before the loop starts, decide whether this PR needs it: `ready` (no review; take it out of
-# draft), `single` (one skeptic pass, which ends the run unless it changes code), or `loop` (the
-# full loop, as with this key off). scripts/triage.sh decides: hard rules in code first (anything
+# draft), `single` (one skeptic pass, which ends the run unless it changes code, and undrafts only
+# as mark_ready_on_convergence would), or `loop` (the full loop, as with this key off).
+# scripts/triage.sh decides: hard rules in code first (anything
 # but small prose-docs changes is `loop`), then yes/no judgments from TypeSafe's Jev model, mapped
 # to an outcome in code. Off by default because it sends the PR's title, description and diff to
 # TypeSafe and needs TYPESAFE_API_KEY; with the key missing or the call failing the outcome is

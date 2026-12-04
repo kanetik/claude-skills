@@ -106,6 +106,7 @@ check "triage parse: the model is read" "$(sh "$T" parse < "$FX/triage/answered.
 check "triage parse: answers in any key order and layout decide ready" "$(parsed answered.json | sh "$T" decide)" ready
 check "triage parse: a response missing an answer decides the loop" "$(parsed missing-answer.json | sh "$T" decide)" loop
 check "triage parse: a malformed response decides the loop" "$(parsed malformed.json | sh "$T" decide)" loop
+check "triage parse: an answer not typed noul decides the loop" "$(parsed wrong-type.json | sh "$T" decide)" loop
 check "triage parse: an error body decides the loop" "$(parsed validation-error.json | sh "$T" decide)" loop
 check "triage parse: a question id with digits is read" "$(printf '{"answers":{"q2_x":{"type":"noul","noul":0.4}}}' | sh "$T" parse)" "q2_x=0.4"
 check "triage ask: no key is an error, and nothing is sent" "$(printf '{}' | TYPESAFE_API_KEY= sh "$T" ask)" "error=TYPESAFE_API_KEY is not set"
