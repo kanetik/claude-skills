@@ -74,6 +74,9 @@ check "triage rules: five files is not" \
   "$(rules '1\t0\tmodified\ta.md\t\n1\t0\tmodified\tb.md\t\n1\t0\tmodified\tc.md\t\n1\t0\tmodified\td.md\t\n1\t0\tmodified\te.md\t\n')" ""
 check "triage rules: 51 changed lines is too many" "$(rules '30\t21\tmodified\tREADME.md\t\n')" "too-many-lines"
 check "triage rules: 50 is not" "$(rules '30\t20\tmodified\tREADME.md\t\n')" ""
+check "triage rules: a filename with a control character is flagged" "$(rules '0\t0\tcontrol-character\t-\t\n')" "control-character-in-filename"
+check "triage rules: a non-numeric count is never evaluated" \
+  "$(rules 'a[$(echo pwned >&2)]\t0\tmodified\tREADME.md\t\n' 2>&1)" "unreadable-file-list"
 check "triage rules: CRLF input is read" "$(rules '1\t1\tmodified\tsrc/a.kt\t\r\n')" "not-prose-docs"
 
 # --- triage: the decision table, Jev mocked as facts ---

@@ -58,7 +58,11 @@ rules() {
   while IFS=$tab read -r add del status path prev; do
     [ -n "${path:-}" ] || continue
     path=${path%"$(printf '\r')"} prev=${prev%"$(printf '\r')"}
-    files=$((files + 1)) lines=$((lines + add + del))
+    files=$((files + 1))
+    # Counts reach arithmetic only once proven digits: bash evaluates a$(cmd) inside $(( )).
+    case $add$del in ''|*[!0-9]*) echo "rule=unreadable-file-list $path"; continue ;; esac
+    [ "$status" = control-character ] && { echo "rule=control-character-in-filename"; continue; }
+    lines=$((lines + add + del))
     for f in "$path" ${prev:+"$prev"}; do
       r=$(path_rule "$f")
       [ -n "$r" ] && echo "rule=$r $f"
@@ -133,7 +137,9 @@ run() {
     { echo "error=could not read the PR"; return 1; }
   sha=$(printf '%s\n' "$pr" | sed -n 's/^sha=//p')
   facts=$(gh api --paginate "repos/$repo/pulls/$num/files?per_page=100" \
-            --jq '.[] | "\(.additions)\t\(.deletions)\t\(.status)\t\(.filename)\t\(.previous_filename // "")"' | rules)
+            --jq '.[] | if (.filename + (.previous_filename // "")) | test("[[:cntrl:]]")
+                        then "0\t0\tcontrol-character\t-\t"
+                        else "\(.additions)\t\(.deletions)\t\(.status)\t\(.filename)\t\(.previous_filename // "")" end' | rules)
   [ "$(printf '%s\n' "$pr" | sed -n 's/^body=//p')" = 0 ] && facts="$facts
 rule=empty-description"
   reviewed=$(gh api "repos/$repo/pulls/$num/reviews" --jq length 2>/dev/null)$(gh api "repos/$repo/pulls/$num/comments" --jq length 2>/dev/null)
