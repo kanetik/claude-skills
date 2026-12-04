@@ -1,12 +1,12 @@
 #!/usr/bin/env sh
-# Review triage: decides whether a PR gets the full loop, one review pass, or none.
+# Review depth: decides whether a PR gets the full loop, one review pass, or none.
 # Rules in code first; then yes/no judgments from TypeSafe's Jev; the decision is made here.
 set -u
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-QUESTIONS="$here/triage-questions.json"
-API=${TRIAGE_API_URL:-https://api.typesafe.ai/v1/systemone}
-MODEL=${TRIAGE_MODEL:-jev-latest}
+QUESTIONS="$here/review-depth-questions.json"
+API=${REVIEW_DEPTH_API_URL:-https://api.typesafe.ai/v1/systemone}
+MODEL=${REVIEW_DEPTH_MODEL:-jev-latest}
 
 MAX_FILES=5
 MAX_LINES=50     # additions + deletions over the whole PR
@@ -18,13 +18,13 @@ MATCH_ID=description_matches_diff
 usage() {
   cat >&2 <<'EOF'
 usage:
-  triage.sh run <owner>/<repo> <num>       decide, and print the PR comment (last line: outcome=...)
-  triage.sh payload <owner>/<repo> <num>   print the Jev request body
-  triage.sh ask < payload                  send it; print id=probability lines, plus model=
-  triage.sh rules < files                  layer 1 over "additions deletions status path [previous-path]" lines
-  triage.sh parse < response               the Jev response as id=probability lines
-  triage.sh decide < facts                 rule=, error=, noul.<id>= lines -> ready | single | loop
-  triage.sh record <owner>/<repo> <num>    the latest triage record by the authenticated account: "<outcome> <sha>"
+  review-depth.sh run <owner>/<repo> <num>       decide, and print the PR comment (last line: outcome=...)
+  review-depth.sh payload <owner>/<repo> <num>   print the Jev request body
+  review-depth.sh ask < payload                  send it; print id=probability lines, plus model=
+  review-depth.sh rules < files                  layer 1 over "additions deletions status path [previous-path]" lines
+  review-depth.sh parse < response               the Jev response as id=probability lines
+  review-depth.sh decide < facts                 rule=, error=, noul.<id>= lines -> ready | single | loop
+  review-depth.sh record <owner>/<repo> <num>    the latest review-depth record by the authenticated account: "<outcome> <sha>"
 
 outcomes: ready = mark ready, no review; single = one review pass; loop = the full loop
 EOF
@@ -86,7 +86,7 @@ parse() {
 
 ask() {
   [ -n "${TYPESAFE_API_KEY:-}" ] || { echo "error=TYPESAFE_API_KEY is not set"; return 1; }
-  tmp=$(mktemp -d 2>/dev/null || mktemp -d -t triage)
+  tmp=$(mktemp -d 2>/dev/null || mktemp -d -t review-depth)
   cat > "$tmp/payload.json"
   # The key goes in on stdin, never in argv where other processes can read it.
   code=$(printf 'Authorization: Bearer %s\n' "$TYPESAFE_API_KEY" |
@@ -164,7 +164,7 @@ $(printf '%s\n' "$answers" | sed '/^model=/d; /^error=/!s/^/noul./')"
     single) headline="one review pass, no loop (\`single\`)" ;;
     *)      headline="full review loop (\`loop\`)" ;;
   esac
-  printf '**Review triage:** %s\n\n' "$headline"
+  printf '**Review depth:** %s\n\n' "$headline"
   hits=$(printf '%s\n' "$facts" | sed -n 's/^rule=/- /p')
   none=" none hit"; [ -n "$hits" ] && none=
   printf 'Rules (%s):%s\n' "$(printf '%s\n' "$facts" | sed -n 's/^size=//p')" "$none"
@@ -177,7 +177,7 @@ $(printf '%s\n' "$answers" | sed '/^model=/d; /^error=/!s/^/noul./')"
   elif ! printf '%s\n' "$facts" | grep -q '^error='; then
     printf '\nJev not asked: a rule decided it.\n'
   fi
-  printf '\n<!-- pr-review-loop: triage outcome=%s sha=%s -->\n' "$outcome" "$sha"
+  printf '\n<!-- pr-review-loop: review-depth outcome=%s sha=%s -->\n' "$outcome" "$sha"
   echo "outcome=$outcome"
 }
 
@@ -185,7 +185,7 @@ record() {
   [ $# -eq 2 ] || usage
   me=$(gh api user --jq .login) || return 1
   gh api --paginate "repos/$1/issues/$2/comments" \
-    --jq ".[] | select(.user.login == \"$me\") | .body | capture(\"<!-- pr-review-loop: triage outcome=(?<o>[a-z]+) sha=(?<s>[0-9a-f]+) -->\")? | \"\(.o) \(.s)\"" |
+    --jq ".[] | select(.user.login == \"$me\") | .body | capture(\"<!-- pr-review-loop: review-depth outcome=(?<o>[a-z]+) sha=(?<s>[0-9a-f]+) -->\")? | \"\(.o) \(.s)\"" |
     tail -n1
 }
 

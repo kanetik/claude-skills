@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Self-check for scripts/first-pass.sh, scripts/call-sites.sh and scripts/triage.sh. Run it directly: sh selfcheck.sh
+# Self-check for scripts/first-pass.sh, scripts/call-sites.sh and scripts/review-depth.sh. Run it directly: sh selfcheck.sh
 # Touches nothing outside its own temp directory.
 
 set -u
@@ -46,72 +46,72 @@ check "closure: the caller the fix missed is reported untouched" "$untouched" "$
 check "closure: the two fixed callers and the definition are reported touched" \
   "$(printf '%s\n' "$sites" | grep -c '^touched ')" 3
 
-# --- triage: layer 1 rules ---
-T="$here/scripts/triage.sh"
+# --- review depth: layer 1 rules ---
+T="$here/scripts/review-depth.sh"
 rules() { printf "$1" | sh "$T" rules | grep '^rule=' | sed 's/^rule=//; s/ .*//' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
-check "triage rules: a typo in a README hits nothing" "$(rules '1\t1\tmodified\tREADME.md\t\n')" ""
-check "triage rules: prose docs in a folder hit nothing" "$(rules '2\t1\tmodified\tdocs/guide.md\t\n1\t0\tadded\tLICENSE\t\n')" ""
-check "triage rules: code is not prose docs" "$(rules '1\t1\tmodified\tsrc/app.kt\t\n')" "not-prose-docs"
-check "triage rules: a build file is not prose docs" "$(rules '1\t0\tmodified\tbuild.gradle.kts\t\n')" "not-prose-docs"
-check "triage rules: requirements.txt is not prose docs" "$(rules '1\t0\tmodified\trequirements.txt\t\n')" "not-prose-docs"
-check "triage rules: AGENTS.md is an instruction file" "$(rules '1\t1\tmodified\tAGENTS.md\t\n')" "instruction-file"
-check "triage rules: a nested CLAUDE.md is an instruction file" "$(rules '1\t1\tmodified\tapp/Claude.md\t\n')" "instruction-file"
-check "triage rules: a workflow is an instruction file" "$(rules '1\t1\tmodified\t.github/workflows/ci.md\t\n')" "instruction-file"
-check "triage rules: copilot instructions are an instruction file" "$(rules '1\t1\tmodified\t.github/copilot-instructions.md\t\n')" "instruction-file"
-check "triage rules: .gemini is an instruction file" "$(rules '1\t1\tmodified\t.gemini/styleguide.md\t\n')" "instruction-file"
-check "triage rules: a skill's prose is an instruction file" "$(rules '1\t1\tmodified\tskills/x/reference/a.md\t\n')" "instruction-file"
-check "triage rules: a hook is an instruction file" "$(rules '1\t1\tmodified\tclaude/hooks/README.md\t\n')" "instruction-file"
-check "triage rules: store listing text is a store file" "$(rules '1\t1\tmodified\tfastlane/metadata/android/en-US/full_description.md\t\n')" "store-file"
-check "triage rules: release notes are a store file" "$(rules '1\t1\tmodified\tdistribution/whatsnew/whatsnew-en-US\t\n')" "store-file"
-check "triage rules: a privacy policy is a store file" "$(rules '1\t1\tmodified\tdocs/privacy-policy.md\t\n')" "store-file"
-check "triage rules: a rename out of AGENTS.md still counts" "$(rules '0\t0\trenamed\tdocs/old-agents.md\tAGENTS.md\n')" "instruction-file"
-check "triage rules: a path with a space is read whole" "$(rules '1\t1\tmodified\tdocs/my notes.md\t\n')" ""
-check "triage rules: no files is an empty diff" "$(rules '')" "empty-diff"
-check "triage rules: six files is too many" \
+check "review depth rules: a typo in a README hits nothing" "$(rules '1\t1\tmodified\tREADME.md\t\n')" ""
+check "review depth rules: prose docs in a folder hit nothing" "$(rules '2\t1\tmodified\tdocs/guide.md\t\n1\t0\tadded\tLICENSE\t\n')" ""
+check "review depth rules: code is not prose docs" "$(rules '1\t1\tmodified\tsrc/app.kt\t\n')" "not-prose-docs"
+check "review depth rules: a build file is not prose docs" "$(rules '1\t0\tmodified\tbuild.gradle.kts\t\n')" "not-prose-docs"
+check "review depth rules: requirements.txt is not prose docs" "$(rules '1\t0\tmodified\trequirements.txt\t\n')" "not-prose-docs"
+check "review depth rules: AGENTS.md is an instruction file" "$(rules '1\t1\tmodified\tAGENTS.md\t\n')" "instruction-file"
+check "review depth rules: a nested CLAUDE.md is an instruction file" "$(rules '1\t1\tmodified\tapp/Claude.md\t\n')" "instruction-file"
+check "review depth rules: a workflow is an instruction file" "$(rules '1\t1\tmodified\t.github/workflows/ci.md\t\n')" "instruction-file"
+check "review depth rules: copilot instructions are an instruction file" "$(rules '1\t1\tmodified\t.github/copilot-instructions.md\t\n')" "instruction-file"
+check "review depth rules: .gemini is an instruction file" "$(rules '1\t1\tmodified\t.gemini/styleguide.md\t\n')" "instruction-file"
+check "review depth rules: a skill's prose is an instruction file" "$(rules '1\t1\tmodified\tskills/x/reference/a.md\t\n')" "instruction-file"
+check "review depth rules: a hook is an instruction file" "$(rules '1\t1\tmodified\tclaude/hooks/README.md\t\n')" "instruction-file"
+check "review depth rules: store listing text is a store file" "$(rules '1\t1\tmodified\tfastlane/metadata/android/en-US/full_description.md\t\n')" "store-file"
+check "review depth rules: release notes are a store file" "$(rules '1\t1\tmodified\tdistribution/whatsnew/whatsnew-en-US\t\n')" "store-file"
+check "review depth rules: a privacy policy is a store file" "$(rules '1\t1\tmodified\tdocs/privacy-policy.md\t\n')" "store-file"
+check "review depth rules: a rename out of AGENTS.md still counts" "$(rules '0\t0\trenamed\tdocs/old-agents.md\tAGENTS.md\n')" "instruction-file"
+check "review depth rules: a path with a space is read whole" "$(rules '1\t1\tmodified\tdocs/my notes.md\t\n')" ""
+check "review depth rules: no files is an empty diff" "$(rules '')" "empty-diff"
+check "review depth rules: six files is too many" \
   "$(rules '1\t0\tmodified\ta.md\t\n1\t0\tmodified\tb.md\t\n1\t0\tmodified\tc.md\t\n1\t0\tmodified\td.md\t\n1\t0\tmodified\te.md\t\n1\t0\tmodified\tf.md\t\n')" \
   "too-many-files"
-check "triage rules: five files is not" \
+check "review depth rules: five files is not" \
   "$(rules '1\t0\tmodified\ta.md\t\n1\t0\tmodified\tb.md\t\n1\t0\tmodified\tc.md\t\n1\t0\tmodified\td.md\t\n1\t0\tmodified\te.md\t\n')" ""
-check "triage rules: 51 changed lines is too many" "$(rules '30\t21\tmodified\tREADME.md\t\n')" "too-many-lines"
-check "triage rules: 50 is not" "$(rules '30\t20\tmodified\tREADME.md\t\n')" ""
-check "triage rules: a filename with a control character is flagged" "$(rules '0\t0\tcontrol-character\t-\t\n')" "control-character-in-filename"
-check "triage rules: a non-numeric count is never evaluated" \
+check "review depth rules: 51 changed lines is too many" "$(rules '30\t21\tmodified\tREADME.md\t\n')" "too-many-lines"
+check "review depth rules: 50 is not" "$(rules '30\t20\tmodified\tREADME.md\t\n')" ""
+check "review depth rules: a filename with a control character is flagged" "$(rules '0\t0\tcontrol-character\t-\t\n')" "control-character-in-filename"
+check "review depth rules: a non-numeric count is never evaluated" \
   "$(rules 'a[$(echo pwned >&2)]\t0\tmodified\tREADME.md\t\n' 2>&1)" "unreadable-file-list"
-check "triage rules: CRLF input is read" "$(rules '1\t1\tmodified\tsrc/a.kt\t\r\n')" "not-prose-docs"
+check "review depth rules: CRLF input is read" "$(rules '1\t1\tmodified\tsrc/a.kt\t\r\n')" "not-prose-docs"
 
-# --- triage: the decision table, Jev mocked as facts ---
+# --- review depth: the decision table, Jev mocked as facts ---
 decide() { printf "$1" | sh "$T" decide; }
 clear='noul.changes_behaviour=0.04\nnoul.changes_stated_fact=0.12\nnoul.changes_user_facing_text=0.02\nnoul.description_matches_diff=0.93\n'
-check "triage decide: clear no on every risk, clear yes on match is ready" "$(decide "$clear")" ready
-check "triage decide: any rule is the loop" "$(decide "rule=instruction-file AGENTS.md\n$clear")" loop
-check "triage decide: any error is the loop, never a no" "$(decide "error=HTTP 500\n$clear")" loop
-check "triage decide: no answers at all is the loop" "$(decide '')" loop
-check "triage decide: a missing answer is the loop" \
+check "review depth decide: clear no on every risk, clear yes on match is ready" "$(decide "$clear")" ready
+check "review depth decide: any rule is the loop" "$(decide "rule=instruction-file AGENTS.md\n$clear")" loop
+check "review depth decide: any error is the loop, never a no" "$(decide "error=HTTP 500\n$clear")" loop
+check "review depth decide: no answers at all is the loop" "$(decide '')" loop
+check "review depth decide: a missing answer is the loop" \
   "$(decide 'noul.changes_behaviour=0.04\nnoul.changes_stated_fact=0.12\nnoul.description_matches_diff=0.93\n')" loop
-check "triage decide: a non-numeric answer is the loop" "$(decide "$(printf "$clear" | sed 's/=0.12/=high/')\n")" loop
-check "triage decide: an answer above 1 is the loop" "$(decide "$(printf "$clear" | sed 's/=0.12/=1.2/')\n")" loop
-check "triage decide: a risk at exactly 0.7 is the loop" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.7/')\n")" loop
-check "triage decide: a risk at 0.69 is one pass" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.69/')\n")" single
-check "triage decide: a risk at exactly 0.3 is a clear no" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.3/')\n")" ready
-check "triage decide: a risk at 0.31 is one pass" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.31/')\n")" single
-check "triage decide: match at exactly 0.7 is a clear yes" "$(decide "$(printf "$clear" | sed 's/=0.93/=0.7/')\n")" ready
-check "triage decide: match at 0.5 is one pass" "$(decide "$(printf "$clear" | sed 's/=0.93/=0.5/')\n")" single
-check "triage decide: match at exactly 0.3 is the loop" "$(decide "$(printf "$clear" | sed 's/=0.93/=0.3/')\n")" loop
-check "triage decide: a red flag beats an unsure answer" \
+check "review depth decide: a non-numeric answer is the loop" "$(decide "$(printf "$clear" | sed 's/=0.12/=high/')\n")" loop
+check "review depth decide: an answer above 1 is the loop" "$(decide "$(printf "$clear" | sed 's/=0.12/=1.2/')\n")" loop
+check "review depth decide: a risk at exactly 0.7 is the loop" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.7/')\n")" loop
+check "review depth decide: a risk at 0.69 is one pass" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.69/')\n")" single
+check "review depth decide: a risk at exactly 0.3 is a clear no" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.3/')\n")" ready
+check "review depth decide: a risk at 0.31 is one pass" "$(decide "$(printf "$clear" | sed 's/=0.12/=0.31/')\n")" single
+check "review depth decide: match at exactly 0.7 is a clear yes" "$(decide "$(printf "$clear" | sed 's/=0.93/=0.7/')\n")" ready
+check "review depth decide: match at 0.5 is one pass" "$(decide "$(printf "$clear" | sed 's/=0.93/=0.5/')\n")" single
+check "review depth decide: match at exactly 0.3 is the loop" "$(decide "$(printf "$clear" | sed 's/=0.93/=0.3/')\n")" loop
+check "review depth decide: a red flag beats an unsure answer" \
   "$(decide "$(printf "$clear" | sed 's/=0.12/=0.5/; s/=0.02/=0.9/')\n")" loop
 
-# --- triage: reading Jev's response ---
-parsed() { sh "$T" parse < "$FX/triage/$1" | sed '/^model=/d; s/^/noul./' ; }
-check "triage parse: the model is read" "$(sh "$T" parse < "$FX/triage/answered.json" | grep '^model=')" "model=jev-1.14.0"
-check "triage parse: answers in any key order and layout decide ready" "$(parsed answered.json | sh "$T" decide)" ready
-check "triage parse: a response missing an answer decides the loop" "$(parsed missing-answer.json | sh "$T" decide)" loop
-check "triage parse: a malformed response decides the loop" "$(parsed malformed.json | sh "$T" decide)" loop
-check "triage parse: an answer not typed noul decides the loop" "$(parsed wrong-type.json | sh "$T" decide)" loop
-check "triage parse: an error body decides the loop" "$(parsed validation-error.json | sh "$T" decide)" loop
-check "triage parse: a question id with digits is read" "$(printf '{"answers":{"q2_x":{"type":"noul","noul":0.4}}}' | sh "$T" parse)" "q2_x=0.4"
-check "triage ask: no key is an error, and nothing is sent" "$(printf '{}' | TYPESAFE_API_KEY= sh "$T" ask)" "error=TYPESAFE_API_KEY is not set"
+# --- review depth: reading Jev's response ---
+parsed() { sh "$T" parse < "$FX/review-depth/$1" | sed '/^model=/d; s/^/noul./' ; }
+check "review depth parse: the model is read" "$(sh "$T" parse < "$FX/review-depth/answered.json" | grep '^model=')" "model=jev-1.14.0"
+check "review depth parse: answers in any key order and layout decide ready" "$(parsed answered.json | sh "$T" decide)" ready
+check "review depth parse: a response missing an answer decides the loop" "$(parsed missing-answer.json | sh "$T" decide)" loop
+check "review depth parse: a malformed response decides the loop" "$(parsed malformed.json | sh "$T" decide)" loop
+check "review depth parse: an answer not typed noul decides the loop" "$(parsed wrong-type.json | sh "$T" decide)" loop
+check "review depth parse: an error body decides the loop" "$(parsed validation-error.json | sh "$T" decide)" loop
+check "review depth parse: a question id with digits is read" "$(printf '{"answers":{"q2_x":{"type":"noul","noul":0.4}}}' | sh "$T" parse)" "q2_x=0.4"
+check "review depth ask: no key is an error, and nothing is sent" "$(printf '{}' | TYPESAFE_API_KEY= sh "$T" ask)" "error=TYPESAFE_API_KEY is not set"
 
-# --- triage: run end to end, gh and curl shimmed ---
+# --- review depth: run end to end, gh and curl shimmed ---
 bin="$tmp/bin"; mkdir -p "$bin"
 cat > "$bin/gh" <<'EOF'
 #!/usr/bin/env sh
@@ -134,21 +134,21 @@ done
 cp "$SHIM_RESPONSE" "$out"; printf '%s' "${SHIM_CODE:-200}"
 EOF
 chmod +x "$bin/gh" "$bin/curl"
-trun() { PATH="$bin:$PATH" TYPESAFE_API_KEY=k SHIM_SENT="$tmp/sent.json" SHIM_RESPONSE="$FX/triage/answered.json" "$@" sh "$T" run o/r 7; }
+trun() { PATH="$bin:$PATH" TYPESAFE_API_KEY=k SHIM_SENT="$tmp/sent.json" SHIM_RESPONSE="$FX/review-depth/answered.json" "$@" sh "$T" run o/r 7; }
 out=$(trun env)
-check "triage run: a typo PR is ready" "$(printf '%s\n' "$out" | tail -n1)" outcome=ready
-check "triage run: the comment carries the record" \
-  "$(printf '%s\n' "$out" | grep -c '^<!-- pr-review-loop: triage outcome=ready sha=abc123 -->$')" 1
-check "triage run: the comment shows each answer" "$(printf '%s\n' "$out" | grep -c '^- `[a-z_]*`: 0\.')" 4
-check "triage run: the request carries the questions, state and model" \
+check "review depth run: a typo PR is ready" "$(printf '%s\n' "$out" | tail -n1)" outcome=ready
+check "review depth run: the comment carries the record" \
+  "$(printf '%s\n' "$out" | grep -c '^<!-- pr-review-loop: review-depth outcome=ready sha=abc123 -->$')" 1
+check "review depth run: the comment shows each answer" "$(printf '%s\n' "$out" | grep -c '^- `[a-z_]*`: 0\.')" 4
+check "review depth run: the request carries the questions, state and model" \
   "$(grep -o '"model":"jev-latest","state":{"pr_title":"Fix typo","pr_description":"Fix \\"teh\\".","diff":\[{"path":"README.md"' "$tmp/sent.json" | wc -l | tr -d ' ')" 1
-check "triage run: the request carries every question" \
+check "review depth run: the request carries every question" \
   "$(grep -o '"description_matches_diff"' "$tmp/sent.json" | wc -l | tr -d ' ')" 1
 rm -f "$tmp/sent.json"
-check "triage run: code is the loop, and Jev is not asked" "$(trun env SHIM_FILE=src/a.kt | tail -n1)$([ -f "$tmp/sent.json" ] && echo ' (sent)')" outcome=loop
-check "triage run: an empty description is the loop" "$(trun env SHIM_BODY=0 | tail -n1)" outcome=loop
-check "triage run: a PR already reviewed is the loop" "$(trun env SHIM_REVIEWS=2 | tail -n1)" outcome=loop
-check "triage run: an HTTP error is the loop" "$(trun env SHIM_CODE=500 | tail -n1)" outcome=loop
-check "triage run: a missing key is the loop" "$(trun env TYPESAFE_API_KEY= | tail -n1)" outcome=loop
+check "review depth run: code is the loop, and Jev is not asked" "$(trun env SHIM_FILE=src/a.kt | tail -n1)$([ -f "$tmp/sent.json" ] && echo ' (sent)')" outcome=loop
+check "review depth run: an empty description is the loop" "$(trun env SHIM_BODY=0 | tail -n1)" outcome=loop
+check "review depth run: a PR already reviewed is the loop" "$(trun env SHIM_REVIEWS=2 | tail -n1)" outcome=loop
+check "review depth run: an HTTP error is the loop" "$(trun env SHIM_CODE=500 | tail -n1)" outcome=loop
+check "review depth run: a missing key is the loop" "$(trun env TYPESAFE_API_KEY= | tail -n1)" outcome=loop
 
 [ "$fails" -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
