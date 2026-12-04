@@ -5,3 +5,8 @@
 # this only when every reviewer is satisfied, and never for a paused, capped or
 # unreviewed run.
 mark_ready_on_convergence: true
+
+# Opt this repo in to the review-depth check: decide per PR between no review, one
+# skeptic pass and the full loop, using TypeSafe's Jev model (sends the PR's title,
+# description and diff to TypeSafe).
+auto_review_depth: true
