@@ -1,0 +1,34 @@
+{
+  "changes_behaviour": {
+    "type": "noul",
+    "instructions": "Does `diff` change anything that a program or an AI agent reads and acts on?",
+    "criteria": {
+      "true": "The diff edits code, configuration, a command, a file path, or instructions that a tool or agent follows",
+      "false": "The diff only edits prose written for people to read, such as fixing a spelling mistake or rewording an explanation"
+    }
+  },
+  "changes_stated_fact": {
+    "type": "noul",
+    "instructions": "Does `diff` change a fact the text states about the system, such as a name, a value, a step, a command, or what something does?",
+    "criteria": {
+      "true": "After the change, the text tells the reader something different about how the system works",
+      "false": "After the change, the text says the same thing as before with corrected spelling, grammar, formatting, or wording"
+    }
+  },
+  "changes_user_facing_text": {
+    "type": "noul",
+    "instructions": "Does `diff` change text that end users of the product see, such as app screens, store listings, or website pages?",
+    "criteria": {
+      "true": "The edited text is shown to people who use the product, not only to people who work on it",
+      "false": "The edited text is read only by the people who develop or maintain the project, such as a contributor guide or code documentation"
+    }
+  },
+  "description_matches_diff": {
+    "type": "noul",
+    "instructions": "Does `pr_description` accurately describe the changes in `diff`?",
+    "criteria": {
+      "true": "The description names the kind of change the diff makes, and claims nothing the diff does not do",
+      "false": "The description describes different changes from the ones in the diff, or claims changes the diff does not make"
+    }
+  }
+}
