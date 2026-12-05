@@ -159,6 +159,14 @@ try {
     New-Item -ItemType Directory -Force -Path $held | Out-Null
     Set-Content (Join-Path $held 'usage.json') ((& $wk 95) | ConvertTo-Json -Compress)
     Check 'burn: a held burn-window poll still stands in for the nightly, so the reset does not start one' ($null -eq (Resolve-Launch -Now $sun2 -StateDir $held -Name demo -NightlyAt $at -HasGoIssue $no) -and (Get-Content (Join-Path $held 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
+    $early = Join-Path $tmp 'burn-early'
+    New-Item -ItemType Directory -Force -Path $early | Out-Null
+    $reset0130 = [DateTimeOffset]::new([datetime]'2026-10-25 01:30').ToUnixTimeSeconds()
+    Set-Content (Join-Path $early 'usage.json') ([pscustomobject]@{ five_hour = [pscustomobject]@{ used_percentage = 10; resets_at = $reset0130 }; seven_day = [pscustomobject]@{ used_percentage = 50; resets_at = $reset0130 } } | ConvertTo-Json -Compress)
+    $three = [timespan]'03:00'
+    Check 'burn: a poll before the nightly time does not stand in for it when the reset comes first' ((Resolve-Launch -Now ([datetime]'2026-10-25 00:30') -StateDir $early -Name demo -NightlyAt $three -HasGoIssue $no) -eq 'burn' -and -not (Test-Path (Join-Path $early 'demo.last-nightly')))
+    Set-Content (Join-Path $early 'demo.last-launch') ([datetime]'2026-10-25 01:00').ToString('o')
+    Check 'burn: so the new week''s nightly still runs after an early reset' ((Resolve-Launch -Now ([datetime]'2026-10-25 03:00') -StateDir $early -Name demo -NightlyAt $three -HasGoIssue $no) -eq 'nightly')
     Check 'burn: after the reset, the stamped day starts no nightly' ($null -eq (Get-LaunchReason -Now ([datetime]'2026-10-25 13:15') -NightlyAt $at -LastNightlyDate '2026-10-25' -HasGoIssue $no))
     $running = '[{"name":"app #3 fix x (burn, Oct 25 02:00)","state":"working"},{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]'
     Check 'running pickup: a working session of this repo counts' (Test-PickupRunning $running 'app')

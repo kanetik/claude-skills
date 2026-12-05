@@ -90,7 +90,8 @@ function Resolve-Launch {
     $lastNightly = try { (Get-Content -LiteralPath $nightlyStamp -Raw -ErrorAction Stop).Trim() } catch { '' }
     $burn = Test-BurnWindow $Now (Read-RateLimits $StateDir)
     # The burn stands in for every nightly run inside its window, launched or held, so the reset itself does not start one.
-    if ($burn) {
+    # Before today's nightly time the window has not reached it yet: a reset that comes first leaves that nightly to the new week.
+    if ($burn -and $Now.TimeOfDay -ge $NightlyAt) {
         New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
         Set-Content -LiteralPath $nightlyStamp -Value ($Now.ToString('yyyy-MM-dd'))
     }
