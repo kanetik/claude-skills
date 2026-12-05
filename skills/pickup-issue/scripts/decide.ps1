@@ -10,7 +10,12 @@ function ConvertFrom-RateLimitEvent([string[]] $Lines) {
     $windows = try { ($line | ConvertFrom-Json).rate_limit_info.unifiedWindows } catch { $null }
     if (-not $windows) { return $null }
     $out = [ordered]@{}
-    foreach ($w in $windows.PSObject.Properties) { $out[$w.Name] = [ordered]@{ used_percentage = [math]::Round([double]$w.Value.utilization * 100); resets_at = $w.Value.resetsAt } }
+    foreach ($w in $windows.PSObject.Properties) {
+        # A window without a figure would read as 0%, so it is left out and keeps its saved reading.
+        if ($null -eq $w.Value -or $null -eq $w.Value.PSObject.Properties['utilization'] -or $null -eq $w.Value.utilization) { continue }
+        $out[$w.Name] = [ordered]@{ used_percentage = [math]::Round([double]$w.Value.utilization * 100); resets_at = $w.Value.resetsAt }
+    }
+    if (-not $out.Count) { return $null }
     [pscustomobject]$out
 }
 
@@ -66,7 +71,8 @@ function Test-BurnWindow([datetime] $Now, $RateLimits, [int] $Hours = 18) {
 
 function Test-PickupRunning([string] $AgentsJson, [string] $Name, [datetime] $Now = (Get-Date),
     [string] $Transcripts = (Join-Path ($env:CLAUDE_CONFIG_DIR ?? (Join-Path $HOME '.claude')) 'projects')) {
-    $sessions = try { @($AgentsJson | ConvertFrom-Json) } catch { @() }
+    # A listing it cannot read counts as running, so a broken listing holds the burn rather than stacking runs.
+    $sessions = try { @($AgentsJson | ConvertFrom-Json -ErrorAction Stop) } catch { return $true }
     $pattern = '^' + [regex]::Escape("$Name ") + '.*\((nightly|agent-go|burn), [A-Z][a-z]{2} \d{1,2} \d\d:\d\d\)$'
     [bool]($sessions | Where-Object {
         if (-not ($_.PSObject.Properties['name'] -and $_.name -match $pattern -and $_.PSObject.Properties['state'])) { return $false }

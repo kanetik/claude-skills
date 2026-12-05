@@ -182,7 +182,7 @@ try {
     $listed = { param($id) "[{`"name`":`"app #5 fix y (burn, Oct 25 01:00)`",`"state`":`"done`",`"status`":`"idle`",`"cwd`":`"C:\\work\\app`",`"sessionId`":`"$id`",`"startedAt`":$(& $ms 1)}]" }
     Check 'running pickup: a done session whose transcript was written minutes ago is waiting on a wake, so it counts' (Test-PickupRunning (& $listed 'parked') 'app' $sun2 $tr)
     Check 'running pickup: a done session whose transcript went quiet has ended, however recently it started' (-not (Test-PickupRunning (& $listed 'ended') 'app' $sun2 $tr))
-    Check 'running pickup: unreadable agents output counts as none' (-not (Test-PickupRunning 'not json' 'app'))
+    Check 'running pickup: unreadable agents output counts as running' (Test-PickupRunning 'not json' 'app')
     Check 'the burn launch passes burn to the run and to the choosing pass' ($launcher -match [regex]::Escape("if (`$reason -eq 'burn') { `$prompt += ' burn' }") -and $launcher -match [regex]::Escape('burn = $reason -eq ''burn'''))
     # A line as claude -p --output-format stream-json --verbose prints it.
     $event = '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796580000,"rateLimitType":"seven_day","unifiedWindows":{"seven_day":{"utilization":0.63,"resetsAt":1796580000,"status":"allowed"}}}}'
@@ -210,6 +210,8 @@ try {
     & $refresh $sun2
     Check 'a refresh drops a left-out window already past its reset' (-not (Read-RateLimits $carry).PSObject.Properties['five_hour'])
     Check 'no rate-limit event reads as nothing' ($null -eq (ConvertFrom-RateLimitEvent @('{"type":"result"}')))
+    $partial = ConvertFrom-RateLimitEvent @('{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":null,"resetsAt":1},"seven_day":{"utilization":0.4,"resetsAt":2}}}}')
+    Check 'a window with no utilization is left out rather than read as 0%' ($partial.seven_day.used_percentage -eq 40 -and -not $partial.PSObject.Properties['five_hour'])
 
     $qdir = Join-Path $tmp 'quota'
     New-Item -ItemType Directory -Force -Path $qdir | Out-Null
