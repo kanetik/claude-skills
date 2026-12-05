@@ -29,8 +29,7 @@ function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxA
     Push-Location $StateDir
     try { $rl = ConvertFrom-RateLimitEvent (& $Fetch) } catch { $rl = $null } finally { Pop-Location }
     if (-not $rl) { return }
-    # The event can leave a window out while it is in use (seen with five_hour), so a window it omits keeps its saved
-    # reading, marked carried because that reading is no longer current; one already past its reset is dropped.
+    # The headless event reports only seven_day, so a five_hour the status line saved is kept until that window resets.
     $saved = Read-RateLimits $StateDir
     $epoch = [DateTimeOffset]::new($Now).ToUnixTimeSeconds()
     if ($saved) {
@@ -38,7 +37,6 @@ function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxA
             if ($rl.PSObject.Properties[$w.Name] -or $null -eq $w.Value) { continue }
             $resets = $w.Value.PSObject.Properties['resets_at']
             if ($resets -and [double]$resets.Value -le $epoch) { continue }
-            $w.Value | Add-Member -NotePropertyName carried -NotePropertyValue $true -Force
             $rl | Add-Member -NotePropertyName $w.Name -NotePropertyValue $w.Value
         }
     }
@@ -46,7 +44,7 @@ function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxA
 }
 
 # Checks the saved reading first, so a launch it already holds spends no refresh call.
-function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10), [switch] $Launch) {
+function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10)) {
     $hold = Get-QuotaHold -Now $Now -RateLimits (Read-RateLimits $StateDir)
     if ($hold) { return $hold }
     Update-RateLimits $StateDir $Now $MaxAge
@@ -56,16 +54,6 @@ function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge =
     # The burn spends up to the reserve, so it stops rather than trust a reading it could not refresh.
     $item = Get-Item -LiteralPath (Join-Path $StateDir 'usage.json') -ErrorAction SilentlyContinue
     if ((Test-BurnWindow $Now $rl) -and ($Now - $item.LastWriteTime) -ge $MaxAge) { return 'usage reading could not be refreshed in the burn window' }
-    # A five-hour reading the refresh did not carry is unknown, not zero, once a pickup has run inside the window.
-    # Only a new launch checks this: a running pickup's own launch is always recent, so its checkpoints would stop it.
-    if (-not $Launch) { return $null }
-    $five = if ($rl) { $rl.PSObject.Properties['five_hour'] }
-    $unread = -not $five -or $null -eq $five.Value -or $five.Value.PSObject.Properties['carried']
-    $recent = Get-ChildItem -LiteralPath $StateDir -Filter '*.last-launch' -ErrorAction SilentlyContinue | Where-Object {
-        $at = try { [datetime]::Parse((Get-Content -LiteralPath $_.FullName -Raw).Trim()) } catch { $null }
-        $at -and ($Now - $at) -lt [TimeSpan]::FromHours(5)
-    }
-    if ((Test-BurnWindow $Now $rl) -and $unread -and $recent) { return 'five-hour usage not refreshed since a recent launch in the burn window' }
     $null
 }
 
@@ -76,11 +64,17 @@ function Test-BurnWindow([datetime] $Now, $RateLimits, [int] $Hours = 18) {
     $left -gt 0 -and $left -le $Hours * 3600
 }
 
-function Test-PickupRunning([string] $AgentsJson, [string] $Name) {
+function Test-PickupRunning([string] $AgentsJson, [string] $Name, [datetime] $Now = (Get-Date)) {
     $sessions = try { @($AgentsJson | ConvertFrom-Json) } catch { @() }
+    $since = [DateTimeOffset]::new($Now.AddHours(-4)).ToUnixTimeMilliseconds()
     $pattern = '^' + [regex]::Escape("$Name ") + '.*\((nightly|agent-go|burn), [A-Z][a-z]{2} \d{1,2} \d\d:\d\d\)$'
-    # Only `working` is live: `done`, `failed` and `blocked` sessions stay listed after they stop, and would hold the burn for good.
-    [bool]($sessions | Where-Object { $_.PSObject.Properties['name'] -and $_.name -match $pattern -and $_.PSObject.Properties['state'] -and $_.state -eq 'working' })
+    # A pickup waiting on a review-loop wake lists as `done` or `blocked`, the same as one that has ended, and its process stays
+    # alive either way, so a session started in the last 4 hours counts unless it `failed`.
+    # shortcut: a run longer than 4 hours can get a second burn run beside it; test liveness directly if the listing gains a signal for it.
+    [bool]($sessions | Where-Object {
+        $_.PSObject.Properties['name'] -and $_.name -match $pattern -and $_.PSObject.Properties['state'] -and (
+            $_.state -eq 'working' -or ($_.state -ne 'failed' -and $_.PSObject.Properties['startedAt'] -and [double]$_.startedAt -ge $since))
+    })
 }
 
 function Get-LaunchReason {
@@ -124,7 +118,7 @@ function Resolve-Launch {
     }
     $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue -Burn:$burn -PickupRunning $PickupRunning
     if (-not $reason) { return $null }
-    if (Get-UsageHold $StateDir $Now -Launch) { return $null }
+    if (Get-UsageHold $StateDir $Now) { return $null }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     Set-Content -LiteralPath $launchStamp -Value ($Now.ToString('o'))
     $reason

@@ -170,7 +170,9 @@ try {
     Check 'burn: after the reset, the stamped day starts no nightly' ($null -eq (Get-LaunchReason -Now ([datetime]'2026-10-25 13:15') -NightlyAt $at -LastNightlyDate '2026-10-25' -HasGoIssue $no))
     $running = '[{"name":"app #3 fix x (burn, Oct 25 02:00)","state":"working"},{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]'
     Check 'running pickup: a working session of this repo counts' (Test-PickupRunning $running 'app')
-    Check 'running pickup: done, failed and blocked sessions, other repos and other sessions do not' (-not (Test-PickupRunning '[{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"app #2 gave up (burn, Oct 24 23:00)","state":"failed","status":"idle"},{"name":"app #4 asked (nightly, Oct 23 01:00)","state":"blocked","status":"idle"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]' 'app'))
+    $ms = { param($h) [DateTimeOffset]::new($sun2.AddHours(-$h)).ToUnixTimeMilliseconds() }
+    Check 'running pickup: done, failed and blocked sessions started over 4 hours ago, other repos and other sessions do not' (-not (Test-PickupRunning "[{`"name`":`"app #1 old (nightly, Oct 24 01:00)`",`"state`":`"done`",`"startedAt`":$(& $ms 25)},{`"name`":`"app #2 gave up (burn, Oct 25 01:30)`",`"state`":`"failed`",`"status`":`"idle`",`"startedAt`":$(& $ms 0.5)},{`"name`":`"app #4 asked (nightly, Oct 23 01:00)`",`"state`":`"blocked`",`"status`":`"idle`",`"startedAt`":$(& $ms 49)},{`"name`":`"wakey pickup (burn, Oct 25 02:00)`",`"state`":`"working`"},{`"name`":`"app notes`",`"state`":`"working`"}]" 'app' $sun2))
+    Check 'running pickup: a recent session idle between review-loop wakes counts' (Test-PickupRunning "[{`"name`":`"app #5 fix y (burn, Oct 25 00:30)`",`"state`":`"done`",`"status`":`"idle`",`"startedAt`":$(& $ms 1.5)}]" 'app' $sun2)
     Check 'running pickup: unreadable agents output counts as none' (-not (Test-PickupRunning 'not json' 'app'))
     Check 'the burn launch passes burn to the run and to the choosing pass' ($launcher -match [regex]::Escape("if (`$reason -eq 'burn') { `$prompt += ' burn' }") -and $launcher -match [regex]::Escape('burn = $reason -eq ''burn'''))
     # A line as claude -p --output-format stream-json --verbose prints it.
@@ -192,16 +194,12 @@ try {
     Set-Content (Join-Path $carry 'usage.json') ((& $wk 50 20) | ConvertTo-Json -Compress)
     (Get-Item (Join-Path $carry 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
     & $refresh $sun2
-    Check 'burn: a carried five-hour reading under the cap does not hold with no recent launch' ($null -eq (Get-UsageHold $carry $sun2 -Launch))
-    Set-Content (Join-Path $carry 'demo.last-launch') $sun2.AddHours(-1).ToString('o')
-    Check 'burn: a carried five-hour reading holds a new launch once a pickup launched in the last five hours' ($null -ne (Get-UsageHold $carry $sun2 -Launch))
-    Check 'burn: but not a running pickup''s checkpoint, whose own launch is the recent one' ($null -eq (Get-UsageHold $carry $sun2))
+    Check 'burn: a kept five-hour reading under the cap does not hold' ($null -eq (Get-UsageHold $carry $sun2))
     $past = [DateTimeOffset]::new($sun2.AddMinutes(-5)).ToUnixTimeSeconds()
     Set-Content (Join-Path $carry 'usage.json') ([pscustomobject]@{ five_hour = [pscustomobject]@{ used_percentage = 20; resets_at = $past }; seven_day = [pscustomobject]@{ used_percentage = 50; resets_at = $reset } } | ConvertTo-Json -Compress)
     (Get-Item (Join-Path $carry 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
     & $refresh $sun2
     Check 'a refresh drops a left-out window already past its reset' (-not (Read-RateLimits $carry).PSObject.Properties['five_hour'])
-    Check 'burn: so a missing five-hour reading after a recent launch holds a new launch' ($null -ne (Get-UsageHold $carry $sun2 -Launch))
     Check 'no rate-limit event reads as nothing' ($null -eq (ConvertFrom-RateLimitEvent @('{"type":"result"}')))
 
     $qdir = Join-Path $tmp 'quota'

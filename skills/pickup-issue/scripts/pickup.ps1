@@ -94,7 +94,7 @@ $repoState = {
     } | ConvertTo-Json -Depth 6
 }
 $now = Get-Date
-$pickupRunning = { Test-PickupRunning (& $claude agents --json 2>$null | Out-String) $name }
+$pickupRunning = { Test-PickupRunning (& $claude agents --json 2>$null | Out-String) $name $now }
 $reason = Resolve-Launch -Now $now -StateDir $stateDir -Name $name -NightlyAt ([timespan]::Parse($NightlyAt)) -HasGoIssue $hasGo -PickupRunning $pickupRunning
 if (-not $reason) { return }
 Push-Location $RepoDir
