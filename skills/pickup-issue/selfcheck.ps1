@@ -151,6 +151,10 @@ try {
     Set-Content (Join-Path $bstate 'usage.json') ((& $wk 75) | ConvertTo-Json -Compress)
     Check 'burn: Resolve-Launch picks it from the reading' ((Resolve-Launch -Now $sun2 -StateDir $bstate -Name demo -NightlyAt $at -HasGoIssue $no) -eq 'burn')
     Complete-Launch -Now $sun2 -StateDir $bstate -Name demo -Reason 'burn'
+    Set-Content (Join-Path $bstate 'usage.json') ((& $wk 60) | ConvertTo-Json -Compress)
+    (Get-Item (Join-Path $bstate 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
+    Check 'burn: a reading that could not be refreshed holds the burn' ($null -ne (Get-UsageHold $bstate $sun2))
+    Check 'burn: the same stale reading outside the window does not hold' ($null -eq (Get-UsageHold $bstate ([datetime]'2026-10-23 02:00')))
     Check 'burn: a completed burn launch stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
     $running = '[{"name":"app #3 fix x (burn, Oct 25 02:00)","state":"working"},{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]'
     Check 'running pickup: a working session of this repo counts' (Test-PickupRunning $running 'app')

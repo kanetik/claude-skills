@@ -28,6 +28,20 @@ function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxA
     if ($rl) { $rl | ConvertTo-Json -Compress | Set-Content -LiteralPath $file }
 }
 
+# Checks the saved reading first, so a launch it already holds spends no refresh call.
+function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10)) {
+    $hold = Get-QuotaHold -Now $Now -RateLimits (Read-RateLimits $StateDir)
+    if ($hold) { return $hold }
+    Update-RateLimits $StateDir $Now $MaxAge
+    $rl = Read-RateLimits $StateDir
+    $hold = Get-QuotaHold -Now $Now -RateLimits $rl
+    if ($hold) { return $hold }
+    # The burn spends up to the reserve, so it stops rather than trust a reading it could not refresh.
+    $item = Get-Item -LiteralPath (Join-Path $StateDir 'usage.json') -ErrorAction SilentlyContinue
+    if ((Test-BurnWindow $Now $rl) -and ($Now - $item.LastWriteTime) -ge $MaxAge) { return 'usage reading could not be refreshed in the burn window' }
+    $null
+}
+
 function Test-BurnWindow([datetime] $Now, $RateLimits, [int] $Hours = 18) {
     $w = if ($RateLimits) { $RateLimits.PSObject.Properties['seven_day'] }
     if (-not $w -or $null -eq $w.Value -or -not $w.Value.PSObject.Properties['resets_at']) { return $false }
@@ -77,8 +91,7 @@ function Resolve-Launch {
     $burn = Test-BurnWindow $Now (Read-RateLimits $StateDir)
     $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue -Burn:$burn -PickupRunning $PickupRunning
     if (-not $reason) { return $null }
-    Update-RateLimits $StateDir $Now
-    if (Get-QuotaHold -Now $Now -RateLimits (Read-RateLimits $StateDir)) { return $null }
+    if (Get-UsageHold $StateDir $Now) { return $null }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     Set-Content -LiteralPath $launchStamp -Value ($Now.ToString('o'))
     $reason
