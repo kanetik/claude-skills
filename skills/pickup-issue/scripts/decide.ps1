@@ -52,8 +52,8 @@ function Test-BurnWindow([datetime] $Now, $RateLimits, [int] $Hours = 18) {
 function Test-PickupRunning([string] $AgentsJson, [string] $Name) {
     $sessions = try { @($AgentsJson | ConvertFrom-Json) } catch { @() }
     $pattern = '^' + [regex]::Escape("$Name ") + '.*\((nightly|agent-go|burn), [A-Z][a-z]{2} \d{1,2} \d\d:\d\d\)$'
-    # shortcut: any state but done counts as running, so a session stuck on a prompt holds the burn until it ends.
-    [bool]($sessions | Where-Object { $_.PSObject.Properties['name'] -and $_.name -match $pattern -and -not ($_.PSObject.Properties['state'] -and $_.state -eq 'done') })
+    # Only `working` is live: `done`, `failed` and `blocked` sessions stay listed after they stop, and would hold the burn for good.
+    [bool]($sessions | Where-Object { $_.PSObject.Properties['name'] -and $_.name -match $pattern -and $_.PSObject.Properties['state'] -and $_.state -eq 'working' })
 }
 
 function Get-LaunchReason {
@@ -89,6 +89,11 @@ function Resolve-Launch {
     $lastLaunch = try { [datetime]::Parse((Get-Content -LiteralPath $launchStamp -Raw -ErrorAction Stop).Trim()) } catch { $null }
     $lastNightly = try { (Get-Content -LiteralPath $nightlyStamp -Raw -ErrorAction Stop).Trim() } catch { '' }
     $burn = Test-BurnWindow $Now (Read-RateLimits $StateDir)
+    # The burn stands in for every nightly run inside its window, launched or held, so the reset itself does not start one.
+    if ($burn) {
+        New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+        Set-Content -LiteralPath $nightlyStamp -Value ($Now.ToString('yyyy-MM-dd'))
+    }
     $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue -Burn:$burn -PickupRunning $PickupRunning
     if (-not $reason) { return $null }
     if (Get-UsageHold $StateDir $Now) { return $null }
@@ -104,8 +109,7 @@ function Complete-Launch {
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][string] $Reason
     )
-    # A burn run stands in for the day's nightly run.
-    if ($Reason -in 'nightly', 'burn') { Set-Content -LiteralPath (Join-Path $StateDir "$Name.last-nightly") -Value ($Now.ToString('yyyy-MM-dd')) }
+    if ($Reason -eq 'nightly') { Set-Content -LiteralPath (Join-Path $StateDir "$Name.last-nightly") -Value ($Now.ToString('yyyy-MM-dd')) }
 }
 
 function Test-SessionStarted([string] $AgentsJson, [string] $SessionName) {

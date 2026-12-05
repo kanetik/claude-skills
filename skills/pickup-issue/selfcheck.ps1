@@ -150,15 +150,19 @@ try {
     New-Item -ItemType Directory -Force -Path $bstate | Out-Null
     Set-Content (Join-Path $bstate 'usage.json') ((& $wk 75) | ConvertTo-Json -Compress)
     Check 'burn: Resolve-Launch picks it from the reading' ((Resolve-Launch -Now $sun2 -StateDir $bstate -Name demo -NightlyAt $at -HasGoIssue $no) -eq 'burn')
-    Complete-Launch -Now $sun2 -StateDir $bstate -Name demo -Reason 'burn'
     Set-Content (Join-Path $bstate 'usage.json') ((& $wk 60) | ConvertTo-Json -Compress)
     (Get-Item (Join-Path $bstate 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
     Check 'burn: a reading that could not be refreshed holds the burn' ($null -ne (Get-UsageHold $bstate $sun2))
     Check 'burn: the same stale reading outside the window does not hold' ($null -eq (Get-UsageHold $bstate ([datetime]'2026-10-23 02:00')))
-    Check 'burn: a completed burn launch stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
+    Check 'burn: a burn-window poll stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
+    $held = Join-Path $tmp 'burn-held'
+    New-Item -ItemType Directory -Force -Path $held | Out-Null
+    Set-Content (Join-Path $held 'usage.json') ((& $wk 95) | ConvertTo-Json -Compress)
+    Check 'burn: a held burn-window poll still stands in for the nightly, so the reset does not start one' ($null -eq (Resolve-Launch -Now $sun2 -StateDir $held -Name demo -NightlyAt $at -HasGoIssue $no) -and (Get-Content (Join-Path $held 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
+    Check 'burn: after the reset, the stamped day starts no nightly' ($null -eq (Get-LaunchReason -Now ([datetime]'2026-10-25 13:15') -NightlyAt $at -LastNightlyDate '2026-10-25' -HasGoIssue $no))
     $running = '[{"name":"app #3 fix x (burn, Oct 25 02:00)","state":"working"},{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]'
     Check 'running pickup: a working session of this repo counts' (Test-PickupRunning $running 'app')
-    Check 'running pickup: done sessions, other repos and other sessions do not' (-not (Test-PickupRunning '[{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]' 'app'))
+    Check 'running pickup: done, failed and blocked sessions, other repos and other sessions do not' (-not (Test-PickupRunning '[{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"app #2 gave up (burn, Oct 24 23:00)","state":"failed","status":"idle"},{"name":"app #4 asked (nightly, Oct 23 01:00)","state":"blocked","status":"idle"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]' 'app'))
     Check 'running pickup: unreadable agents output counts as none' (-not (Test-PickupRunning 'not json' 'app'))
     Check 'the burn launch passes burn to the run and to the choosing pass' ($launcher -match [regex]::Escape("if (`$reason -eq 'burn') { `$prompt += ' burn' }") -and $launcher -match [regex]::Escape('burn = $reason -eq ''burn'''))
     # A line as claude -p --output-format stream-json --verbose prints it.
