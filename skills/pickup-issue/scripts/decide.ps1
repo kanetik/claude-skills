@@ -64,16 +64,22 @@ function Test-BurnWindow([datetime] $Now, $RateLimits, [int] $Hours = 18) {
     $left -gt 0 -and $left -le $Hours * 3600
 }
 
-function Test-PickupRunning([string] $AgentsJson, [string] $Name, [datetime] $Now = (Get-Date)) {
+function Test-PickupRunning([string] $AgentsJson, [string] $Name, [datetime] $Now = (Get-Date),
+    [string] $Transcripts = (Join-Path ($env:CLAUDE_CONFIG_DIR ?? (Join-Path $HOME '.claude')) 'projects')) {
     $sessions = try { @($AgentsJson | ConvertFrom-Json) } catch { @() }
-    $since = [DateTimeOffset]::new($Now.AddHours(-4)).ToUnixTimeMilliseconds()
     $pattern = '^' + [regex]::Escape("$Name ") + '.*\((nightly|agent-go|burn), [A-Z][a-z]{2} \d{1,2} \d\d:\d\d\)$'
-    # A pickup waiting on a review-loop wake lists as `done` or `blocked`, the same as one that has ended, and its process stays
-    # alive either way, so a session started in the last 4 hours counts unless it `failed`.
-    # shortcut: a run longer than 4 hours can get a second burn run beside it; test liveness directly if the listing gains a signal for it.
     [bool]($sessions | Where-Object {
-        $_.PSObject.Properties['name'] -and $_.name -match $pattern -and $_.PSObject.Properties['state'] -and (
-            $_.state -eq 'working' -or ($_.state -ne 'failed' -and $_.PSObject.Properties['startedAt'] -and [double]$_.startedAt -ge $since))
+        if (-not ($_.PSObject.Properties['name'] -and $_.name -match $pattern -and $_.PSObject.Properties['state'])) { return $false }
+        if ($_.state -eq 'working') { return $true }
+        if ($_.state -eq 'failed') { return $false }
+        # A pickup waiting on a review-loop wake lists as `done` or `blocked`, like one that has ended, and its process stays alive
+        # either way. A waiting one still writes its transcript at every wake, minutes apart, so a recent write means it is alive.
+        $log = if ($_.PSObject.Properties['cwd'] -and $_.PSObject.Properties['sessionId']) {
+            Get-Item -LiteralPath (Join-Path $Transcripts (($_.cwd -replace '[^A-Za-z0-9]', '-') + '/' + $_.sessionId + '.jsonl')) -ErrorAction SilentlyContinue
+        }
+        if ($log) { return ($Now - $log.LastWriteTime) -lt [TimeSpan]::FromMinutes(30) }
+        # shortcut: with no transcript to read, a session started in the last 4 hours counts; a longer run can get a second beside it.
+        $_.PSObject.Properties['startedAt'] -and [double]$_.startedAt -ge [DateTimeOffset]::new($Now.AddHours(-4)).ToUnixTimeMilliseconds()
     })
 }
 

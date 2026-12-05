@@ -171,8 +171,17 @@ try {
     $running = '[{"name":"app #3 fix x (burn, Oct 25 02:00)","state":"working"},{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]'
     Check 'running pickup: a working session of this repo counts' (Test-PickupRunning $running 'app')
     $ms = { param($h) [DateTimeOffset]::new($sun2.AddHours(-$h)).ToUnixTimeMilliseconds() }
-    Check 'running pickup: done, failed and blocked sessions started over 4 hours ago, other repos and other sessions do not' (-not (Test-PickupRunning "[{`"name`":`"app #1 old (nightly, Oct 24 01:00)`",`"state`":`"done`",`"startedAt`":$(& $ms 25)},{`"name`":`"app #2 gave up (burn, Oct 25 01:30)`",`"state`":`"failed`",`"status`":`"idle`",`"startedAt`":$(& $ms 0.5)},{`"name`":`"app #4 asked (nightly, Oct 23 01:00)`",`"state`":`"blocked`",`"status`":`"idle`",`"startedAt`":$(& $ms 49)},{`"name`":`"wakey pickup (burn, Oct 25 02:00)`",`"state`":`"working`"},{`"name`":`"app notes`",`"state`":`"working`"}]" 'app' $sun2))
-    Check 'running pickup: a recent session idle between review-loop wakes counts' (Test-PickupRunning "[{`"name`":`"app #5 fix y (burn, Oct 25 00:30)`",`"state`":`"done`",`"status`":`"idle`",`"startedAt`":$(& $ms 1.5)}]" 'app' $sun2)
+    Check 'running pickup: done, failed and blocked sessions started over 4 hours ago, other repos and other sessions do not' (-not (Test-PickupRunning -Transcripts (Join-Path $tmp 'no-transcripts') -AgentsJson "[{`"name`":`"app #1 old (nightly, Oct 24 01:00)`",`"state`":`"done`",`"startedAt`":$(& $ms 25)},{`"name`":`"app #2 gave up (burn, Oct 25 01:30)`",`"state`":`"failed`",`"status`":`"idle`",`"startedAt`":$(& $ms 0.5)},{`"name`":`"app #4 asked (nightly, Oct 23 01:00)`",`"state`":`"blocked`",`"status`":`"idle`",`"startedAt`":$(& $ms 49)},{`"name`":`"wakey pickup (burn, Oct 25 02:00)`",`"state`":`"working`"},{`"name`":`"app notes`",`"state`":`"working`"}]" 'app' $sun2))
+    $none = Join-Path $tmp 'no-transcripts'
+    Check 'running pickup: with no transcript, a recent session idle between review-loop wakes counts' (Test-PickupRunning "[{`"name`":`"app #5 fix y (burn, Oct 25 00:30)`",`"state`":`"done`",`"status`":`"idle`",`"startedAt`":$(& $ms 1.5)}]" 'app' $sun2 $none)
+    $tr = Join-Path $tmp 'transcripts'
+    New-Item -ItemType Directory -Force -Path (Join-Path $tr 'C--work-app') | Out-Null
+    foreach ($id in 'parked', 'ended') { Set-Content (Join-Path $tr "C--work-app/$id.jsonl") '{}' }
+    (Get-Item (Join-Path $tr 'C--work-app/parked.jsonl')).LastWriteTime = $sun2.AddMinutes(-6)
+    (Get-Item (Join-Path $tr 'C--work-app/ended.jsonl')).LastWriteTime = $sun2.AddMinutes(-50)
+    $listed = { param($id) "[{`"name`":`"app #5 fix y (burn, Oct 25 01:00)`",`"state`":`"done`",`"status`":`"idle`",`"cwd`":`"C:\\work\\app`",`"sessionId`":`"$id`",`"startedAt`":$(& $ms 1)}]" }
+    Check 'running pickup: a done session whose transcript was written minutes ago is waiting on a wake, so it counts' (Test-PickupRunning (& $listed 'parked') 'app' $sun2 $tr)
+    Check 'running pickup: a done session whose transcript went quiet has ended, however recently it started' (-not (Test-PickupRunning (& $listed 'ended') 'app' $sun2 $tr))
     Check 'running pickup: unreadable agents output counts as none' (-not (Test-PickupRunning 'not json' 'app'))
     Check 'the burn launch passes burn to the run and to the choosing pass' ($launcher -match [regex]::Escape("if (`$reason -eq 'burn') { `$prompt += ' burn' }") -and $launcher -match [regex]::Escape('burn = $reason -eq ''burn'''))
     # A line as claude -p --output-format stream-json --verbose prints it.
