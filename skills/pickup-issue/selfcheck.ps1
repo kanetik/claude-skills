@@ -185,6 +185,23 @@ try {
     try { Update-RateLimits $merge $sun2 -Fetch { "{`"type`":`"rate_limit_event`",`"rate_limit_info`":{`"unifiedWindows`":{`"seven_day`":{`"utilization`":0.6,`"resetsAt`":$reset}}}}" } } finally { $env:PICKUP_USAGE_REFRESH = 'off' }
     $merged = Read-RateLimits $merge
     Check 'a refresh that omits the five-hour window keeps its saved reading, so the burn still holds at 80%' ($merged.seven_day.used_percentage -eq 60 -and $merged.PSObject.Properties['five_hour'] -and $merged.five_hour.used_percentage -eq 80 -and $null -ne (Get-UsageHold $merge $sun2)) ($merged | ConvertTo-Json -Compress)
+    $carry = Join-Path $tmp 'refresh-carry'
+    New-Item -ItemType Directory -Force -Path $carry | Out-Null
+    $sevenOnly = { "{`"type`":`"rate_limit_event`",`"rate_limit_info`":{`"unifiedWindows`":{`"seven_day`":{`"utilization`":0.6,`"resetsAt`":$reset}}}}" }
+    $refresh = { param($at) $env:PICKUP_USAGE_REFRESH = $null; try { Update-RateLimits $carry $at -Fetch $sevenOnly } finally { $env:PICKUP_USAGE_REFRESH = 'off' } }
+    Set-Content (Join-Path $carry 'usage.json') ((& $wk 50 20) | ConvertTo-Json -Compress)
+    (Get-Item (Join-Path $carry 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
+    & $refresh $sun2
+    Check 'burn: a carried five-hour reading under the cap does not hold with no recent launch' ($null -eq (Get-UsageHold $carry $sun2 -Launch))
+    Set-Content (Join-Path $carry 'demo.last-launch') $sun2.AddHours(-1).ToString('o')
+    Check 'burn: a carried five-hour reading holds a new launch once a pickup launched in the last five hours' ($null -ne (Get-UsageHold $carry $sun2 -Launch))
+    Check 'burn: but not a running pickup''s checkpoint, whose own launch is the recent one' ($null -eq (Get-UsageHold $carry $sun2))
+    $past = [DateTimeOffset]::new($sun2.AddMinutes(-5)).ToUnixTimeSeconds()
+    Set-Content (Join-Path $carry 'usage.json') ([pscustomobject]@{ five_hour = [pscustomobject]@{ used_percentage = 20; resets_at = $past }; seven_day = [pscustomobject]@{ used_percentage = 50; resets_at = $reset } } | ConvertTo-Json -Compress)
+    (Get-Item (Join-Path $carry 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
+    & $refresh $sun2
+    Check 'a refresh drops a left-out window already past its reset' (-not (Read-RateLimits $carry).PSObject.Properties['five_hour'])
+    Check 'burn: so a missing five-hour reading after a recent launch holds a new launch' ($null -ne (Get-UsageHold $carry $sun2 -Launch))
     Check 'no rate-limit event reads as nothing' ($null -eq (ConvertFrom-RateLimitEvent @('{"type":"result"}')))
 
     $qdir = Join-Path $tmp 'quota'

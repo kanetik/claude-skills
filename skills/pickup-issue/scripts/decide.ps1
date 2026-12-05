@@ -29,14 +29,24 @@ function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxA
     Push-Location $StateDir
     try { $rl = ConvertFrom-RateLimitEvent (& $Fetch) } catch { $rl = $null } finally { Pop-Location }
     if (-not $rl) { return }
-    # The event can leave a window out while it is in use (seen with five_hour), so a window it omits keeps its saved reading.
+    # The event can leave a window out while it is in use (seen with five_hour), so a window it omits keeps its saved
+    # reading, marked carried because that reading is no longer current; one already past its reset is dropped.
     $saved = Read-RateLimits $StateDir
-    if ($saved) { foreach ($w in $saved.PSObject.Properties) { if (-not $rl.PSObject.Properties[$w.Name]) { $rl | Add-Member -NotePropertyName $w.Name -NotePropertyValue $w.Value } } }
+    $epoch = [DateTimeOffset]::new($Now).ToUnixTimeSeconds()
+    if ($saved) {
+        foreach ($w in $saved.PSObject.Properties) {
+            if ($rl.PSObject.Properties[$w.Name] -or $null -eq $w.Value) { continue }
+            $resets = $w.Value.PSObject.Properties['resets_at']
+            if ($resets -and [double]$resets.Value -le $epoch) { continue }
+            $w.Value | Add-Member -NotePropertyName carried -NotePropertyValue $true -Force
+            $rl | Add-Member -NotePropertyName $w.Name -NotePropertyValue $w.Value
+        }
+    }
     $rl | ConvertTo-Json -Compress | Set-Content -LiteralPath $file
 }
 
 # Checks the saved reading first, so a launch it already holds spends no refresh call.
-function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10)) {
+function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10), [switch] $Launch) {
     $hold = Get-QuotaHold -Now $Now -RateLimits (Read-RateLimits $StateDir)
     if ($hold) { return $hold }
     Update-RateLimits $StateDir $Now $MaxAge
@@ -46,6 +56,16 @@ function Get-UsageHold([string] $StateDir, [datetime] $Now, [timespan] $MaxAge =
     # The burn spends up to the reserve, so it stops rather than trust a reading it could not refresh.
     $item = Get-Item -LiteralPath (Join-Path $StateDir 'usage.json') -ErrorAction SilentlyContinue
     if ((Test-BurnWindow $Now $rl) -and ($Now - $item.LastWriteTime) -ge $MaxAge) { return 'usage reading could not be refreshed in the burn window' }
+    # A five-hour reading the refresh did not carry is unknown, not zero, once a pickup has run inside the window.
+    # Only a new launch checks this: a running pickup's own launch is always recent, so its checkpoints would stop it.
+    if (-not $Launch) { return $null }
+    $five = if ($rl) { $rl.PSObject.Properties['five_hour'] }
+    $unread = -not $five -or $null -eq $five.Value -or $five.Value.PSObject.Properties['carried']
+    $recent = Get-ChildItem -LiteralPath $StateDir -Filter '*.last-launch' -ErrorAction SilentlyContinue | Where-Object {
+        $at = try { [datetime]::Parse((Get-Content -LiteralPath $_.FullName -Raw).Trim()) } catch { $null }
+        $at -and ($Now - $at) -lt [TimeSpan]::FromHours(5)
+    }
+    if ((Test-BurnWindow $Now $rl) -and $unread -and $recent) { return 'five-hour usage not refreshed since a recent launch in the burn window' }
     $null
 }
 
@@ -104,7 +124,7 @@ function Resolve-Launch {
     }
     $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue -Burn:$burn -PickupRunning $PickupRunning
     if (-not $reason) { return $null }
-    if (Get-UsageHold $StateDir $Now) { return $null }
+    if (Get-UsageHold $StateDir $Now -Launch) { return $null }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     Set-Content -LiteralPath $launchStamp -Value ($Now.ToString('o'))
     $reason
