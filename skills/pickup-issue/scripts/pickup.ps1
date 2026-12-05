@@ -52,6 +52,7 @@ $claude = Get-Exe 'claude'
 $launchArgs = {
     param($reason, $chosen)
     $prompt = if ($chosen) { "/pickup-issue chosen $($chosen.Number)" } else { '/pickup-issue' }
+    if ($reason -eq 'burn') { $prompt += ' burn' }
     @('--bg', '--permission-mode', 'auto', '--name', (Get-SessionName $name $reason (Get-Date) $chosen), $prompt)
 }
 if ($DryRun) { "launch in ${RepoDir}: $claude $((& $launchArgs 'nightly') -join ' ')"; return }
@@ -83,6 +84,7 @@ $repoState = {
     $triage = Join-Path $RepoDir 'docs/agents/triage-labels.md'
     [ordered]@{
         repository = $repo
+        burn = $reason -eq 'burn'
         today = (Get-Date).ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
         now_utc = (Get-Date).ToUniversalTime().ToString('o')
         collaborators = @(gh api "repos/$repo/collaborators" --paginate --jq '.[] | {login, permission: .role_name}' | ConvertFrom-Json)
@@ -92,7 +94,8 @@ $repoState = {
     } | ConvertTo-Json -Depth 6
 }
 $now = Get-Date
-$reason = Resolve-Launch -Now $now -StateDir $stateDir -Name $name -NightlyAt ([timespan]::Parse($NightlyAt)) -HasGoIssue $hasGo
+$pickupRunning = { Test-PickupRunning (& $claude agents --json 2>$null | Out-String) $name $now }
+$reason = Resolve-Launch -Now $now -StateDir $stateDir -Name $name -NightlyAt ([timespan]::Parse($NightlyAt)) -HasGoIssue $hasGo -PickupRunning $pickupRunning
 if (-not $reason) { return }
 Push-Location $RepoDir
 try {
