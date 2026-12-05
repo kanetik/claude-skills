@@ -16,16 +16,23 @@ function ConvertFrom-RateLimitEvent([string[]] $Lines) {
 
 # The status line writes usage.json only while an interactive session is open, so an unattended
 # night would otherwise judge usage by whatever it read last.
-function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10)) {
+function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10),
+    [scriptblock] $Fetch = {
+        if (-not (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue)) { return }
+        'Reply with: ok' | claude -p --model haiku --output-format stream-json --verbose --strict-mcp-config '--tools=' 2>$null
+    }) {
     $file = Join-Path $StateDir 'usage.json'
     $item = Get-Item -LiteralPath $file -ErrorAction SilentlyContinue
     if ($env:PICKUP_USAGE_REFRESH -eq 'off' -or ($item -and ($Now - $item.LastWriteTime) -lt $MaxAge)) { return }
-    if (-not (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue)) { return }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     # Run from the state folder so no project's hooks or instructions load.
     Push-Location $StateDir
-    try { $rl = ConvertFrom-RateLimitEvent ('Reply with: ok' | claude -p --model haiku --output-format stream-json --verbose --strict-mcp-config '--tools=' 2>$null) } catch { $rl = $null } finally { Pop-Location }
-    if ($rl) { $rl | ConvertTo-Json -Compress | Set-Content -LiteralPath $file }
+    try { $rl = ConvertFrom-RateLimitEvent (& $Fetch) } catch { $rl = $null } finally { Pop-Location }
+    if (-not $rl) { return }
+    # The event can leave a window out while it is in use (seen with five_hour), so a window it omits keeps its saved reading.
+    $saved = Read-RateLimits $StateDir
+    if ($saved) { foreach ($w in $saved.PSObject.Properties) { if (-not $rl.PSObject.Properties[$w.Name]) { $rl | Add-Member -NotePropertyName $w.Name -NotePropertyValue $w.Value } } }
+    $rl | ConvertTo-Json -Compress | Set-Content -LiteralPath $file
 }
 
 # Checks the saved reading first, so a launch it already holds spends no refresh call.

@@ -177,6 +177,14 @@ try {
     $event = '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796580000,"rateLimitType":"seven_day","unifiedWindows":{"seven_day":{"utilization":0.63,"resetsAt":1796580000,"status":"allowed"}}}}'
     $parsed = ConvertFrom-RateLimitEvent @('{"type":"system"}', $event, '{"type":"result"}')
     Check 'reads usage from the headless rate-limit event' ($parsed.seven_day.used_percentage -eq 63 -and $parsed.seven_day.resets_at -eq 1796580000) ($parsed | ConvertTo-Json -Compress)
+    $merge = Join-Path $tmp 'refresh-merge'
+    New-Item -ItemType Directory -Force -Path $merge | Out-Null
+    Set-Content (Join-Path $merge 'usage.json') ((& $wk 50 80) | ConvertTo-Json -Compress)
+    (Get-Item (Join-Path $merge 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
+    $env:PICKUP_USAGE_REFRESH = $null
+    try { Update-RateLimits $merge $sun2 -Fetch { "{`"type`":`"rate_limit_event`",`"rate_limit_info`":{`"unifiedWindows`":{`"seven_day`":{`"utilization`":0.6,`"resetsAt`":$reset}}}}" } } finally { $env:PICKUP_USAGE_REFRESH = 'off' }
+    $merged = Read-RateLimits $merge
+    Check 'a refresh that omits the five-hour window keeps its saved reading, so the burn still holds at 80%' ($merged.seven_day.used_percentage -eq 60 -and $merged.PSObject.Properties['five_hour'] -and $merged.five_hour.used_percentage -eq 80 -and $null -ne (Get-UsageHold $merge $sun2)) ($merged | ConvertTo-Json -Compress)
     Check 'no rate-limit event reads as nothing' ($null -eq (ConvertFrom-RateLimitEvent @('{"type":"result"}')))
 
     $qdir = Join-Path $tmp 'quota'
