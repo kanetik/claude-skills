@@ -8,6 +8,8 @@ $script = Join-Path $PSScriptRoot 'scripts/pickup.ps1'
 $quota = Join-Path $PSScriptRoot 'scripts/quota.ps1'
 . (Join-Path $PSScriptRoot 'scripts/decide.ps1')
 $fails = 0
+# Keeps Update-RateLimits from calling the real claude, so no case spends usage or rewrites the real usage.json.
+$env:PICKUP_USAGE_REFRESH = 'off'
 function Check([string] $label, [bool] $ok, [string] $detail = '') {
     if ($ok) { "ok   $label" } else { "FAIL $label`n     $detail"; $script:fails++ }
 }
@@ -61,15 +63,17 @@ try {
     Check 'weekend cap is 50' ((Get-FiveHourCap $sat) -eq 50)
     $future = [DateTimeOffset]::new($mon).AddHours(2).ToUnixTimeSeconds()
     $past = [DateTimeOffset]::new($mon).AddHours(-1).ToUnixTimeSeconds()
+    # A weekly reset within 18 hours is the burn window, so the weekly window in these cases resets days away.
+    $week = [DateTimeOffset]::new($mon).AddDays(5).ToUnixTimeSeconds()
     $rl = { param($fh, $fhr, $sd, $sdr) [pscustomobject]@{ five_hour = [pscustomobject]@{ used_percentage = $fh; resets_at = $fhr }; seven_day = [pscustomobject]@{ used_percentage = $sd; resets_at = $sdr } } }
     Check 'no reading allows a launch' ($null -eq (Get-QuotaHold -Now $mon -RateLimits $null))
-    Check 'weekday 35% five-hour holds' ($null -ne (Get-QuotaHold -Now $mon -RateLimits (& $rl 35 $future 10 $future)))
-    Check 'evening 35% five-hour allows' ($null -eq (Get-QuotaHold -Now $monLate -RateLimits (& $rl 35 ([DateTimeOffset]::new($monLate).AddHours(2).ToUnixTimeSeconds()) 10 $future)))
-    Check 'weekly 70% holds' ($null -ne (Get-QuotaHold -Now $mon -RateLimits (& $rl 5 $future 70 $future)))
-    Check 'a window past its reset does not hold' ($null -eq (Get-QuotaHold -Now $mon -RateLimits (& $rl 90 $past 10 $future)))
+    Check 'weekday 35% five-hour holds' ($null -ne (Get-QuotaHold -Now $mon -RateLimits (& $rl 35 $future 10 $week)))
+    Check 'evening 35% five-hour allows' ($null -eq (Get-QuotaHold -Now $monLate -RateLimits (& $rl 35 ([DateTimeOffset]::new($monLate).AddHours(2).ToUnixTimeSeconds()) 10 $week)))
+    Check 'weekly 70% holds' ($null -ne (Get-QuotaHold -Now $mon -RateLimits (& $rl 5 $future 70 $week)))
+    Check 'a window past its reset does not hold' ($null -eq (Get-QuotaHold -Now $mon -RateLimits (& $rl 90 $past 10 $week)))
     # Resolve-Launch: the composed decision pickup.ps1 runs, against a scratch state directory.
     $state = Join-Path $tmp 'state'
-    $over = (& $rl 40 $future 10 $future) | ConvertTo-Json -Compress
+    $over = (& $rl 40 $future 10 $week) | ConvertTo-Json -Compress
     New-Item -ItemType Directory -Force -Path $state | Out-Null
     Set-Content (Join-Path $state 'usage.json') $over
     $old = Join-Path $tmp 'old'
@@ -77,7 +81,7 @@ try {
     Set-Content (Join-Path $old 'usage.json') $over
     (Get-Item (Join-Path $old 'usage.json')).LastWriteTime = $mon.AddHours(-8)
     Check 'an old reading over the cap still holds the launch until its window resets' ($null -eq (Resolve-Launch -Now $mon -StateDir $old -Name demo -NightlyAt $at -HasGoIssue $no))
-    Set-Content (Join-Path $old 'usage.json') ((& $rl 40 $past 10 $future) | ConvertTo-Json -Compress)
+    Set-Content (Join-Path $old 'usage.json') ((& $rl 40 $past 10 $week) | ConvertTo-Json -Compress)
     Check 'an old reading whose over-cap window has reset does not hold' ((Resolve-Launch -Now $mon -StateDir $old -Name demo -NightlyAt $at -HasGoIssue $no) -eq 'nightly')
     Check 'over the cap: no launch' ($null -eq (Resolve-Launch -Now $mon -StateDir $state -Name demo -NightlyAt $at -HasGoIssue $no))
     Check 'a held nightly writes no stamps' (-not (Test-Path (Join-Path $state 'demo.last-nightly')) -and -not (Test-Path (Join-Path $state 'demo.last-launch')))
@@ -126,6 +130,38 @@ try {
     Check 'no output at all falls back to a plain launch' ($null -eq (Read-ChosenIssue @()))
     Check 'the title is cut to 40 characters and stripped of quotes and flags' ((Read-ChosenIssue @("PICKUP 7 `"--model`" $('x' * 60)")).Title.Length -le 40 -and (Read-ChosenIssue @('PICKUP 7 "a" `b`')).Title -eq 'a b')
     Check 'a missing window does not hold' ($null -eq (Get-QuotaHold -Now $mon -RateLimits ([pscustomobject]@{ seven_day = [pscustomobject]@{ used_percentage = 10; resets_at = $future } })))
+
+    # Burn window: 2026-10-25 is a Sunday; the weekly window resets there at 13:00.
+    $reset = [DateTimeOffset]::new([datetime]'2026-10-25 13:00').ToUnixTimeSeconds()
+    $wk = { param($sd, $fh = 10) [pscustomobject]@{ five_hour = [pscustomobject]@{ used_percentage = $fh; resets_at = $reset }; seven_day = [pscustomobject]@{ used_percentage = $sd; resets_at = $reset } } }
+    $sun2 = [datetime]'2026-10-25 02:00'
+    Check 'burn window: 11 hours before the weekly reset' (Test-BurnWindow $sun2 (& $wk 75))
+    Check 'burn window: not 2 days before the reset' (-not (Test-BurnWindow ([datetime]'2026-10-23 13:00') (& $wk 75)))
+    Check 'burn window: not once the reset has passed' (-not (Test-BurnWindow ([datetime]'2026-10-25 14:00') (& $wk 75)))
+    Check 'burn window: not without a reading' (-not (Test-BurnWindow $sun2 $null))
+    Check 'burn: weekly 75% does not hold, though it holds outside the window' ($null -eq (Get-QuotaHold -Now $sun2 -RateLimits (& $wk 75)) -and $null -ne (Get-QuotaHold -Now $mon -RateLimits (& $rl 5 $future 75 $week)))
+    Check 'burn: weekly 90% holds, keeping the rest for the owner' ($null -ne (Get-QuotaHold -Now $sun2 -RateLimits (& $wk 90)))
+    Check 'burn: five-hour 60% does not hold, 75% does' ($null -eq (Get-QuotaHold -Now $sun2 -RateLimits (& $wk 75 60)) -and $null -ne (Get-QuotaHold -Now $sun2 -RateLimits (& $wk 75 75)))
+    Check 'burn: launches when no pickup is running, even with tonight''s nightly done' ((Get-LaunchReason -Now $sun2 -NightlyAt $at -LastNightlyDate '2026-10-25' -HasGoIssue $boom -Burn) -eq 'burn')
+    Check 'burn: no second run while one is running' ($null -eq (Get-LaunchReason -Now $sun2 -NightlyAt $at -LastNightlyDate '2026-10-24' -HasGoIssue $no -Burn -PickupRunning $yes))
+    Check 'burn: agent-go still launches while one is running' ((Get-LaunchReason -Now $sun2 -NightlyAt $at -LastNightlyDate '2026-10-24' -HasGoIssue $yes -Burn -PickupRunning $yes) -eq 'go')
+    Check 'burn: the guard still spaces launches' ($null -eq (Get-LaunchReason -Now $sun2 -NightlyAt $at -LastLaunch $sun2.AddMinutes(-10) -HasGoIssue $boom -Burn))
+    $bstate = Join-Path $tmp 'burn'
+    New-Item -ItemType Directory -Force -Path $bstate | Out-Null
+    Set-Content (Join-Path $bstate 'usage.json') ((& $wk 75) | ConvertTo-Json -Compress)
+    Check 'burn: Resolve-Launch picks it from the reading' ((Resolve-Launch -Now $sun2 -StateDir $bstate -Name demo -NightlyAt $at -HasGoIssue $no) -eq 'burn')
+    Complete-Launch -Now $sun2 -StateDir $bstate -Name demo -Reason 'burn'
+    Check 'burn: a completed burn launch stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
+    $running = '[{"name":"app #3 fix x (burn, Oct 25 02:00)","state":"working"},{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]'
+    Check 'running pickup: a working session of this repo counts' (Test-PickupRunning $running 'app')
+    Check 'running pickup: done sessions, other repos and other sessions do not' (-not (Test-PickupRunning '[{"name":"app #1 old (nightly, Oct 24 01:00)","state":"done"},{"name":"wakey pickup (burn, Oct 25 02:00)","state":"working"},{"name":"app notes","state":"working"}]' 'app'))
+    Check 'running pickup: unreadable agents output counts as none' (-not (Test-PickupRunning 'not json' 'app'))
+    Check 'the burn launch passes burn to the run and to the choosing pass' ($launcher -match [regex]::Escape("if (`$reason -eq 'burn') { `$prompt += ' burn' }") -and $launcher -match [regex]::Escape('burn = $reason -eq ''burn'''))
+    # A line as claude -p --output-format stream-json --verbose prints it.
+    $event = '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796580000,"rateLimitType":"seven_day","unifiedWindows":{"seven_day":{"utilization":0.63,"resetsAt":1796580000,"status":"allowed"}}}}'
+    $parsed = ConvertFrom-RateLimitEvent @('{"type":"system"}', $event, '{"type":"result"}')
+    Check 'reads usage from the headless rate-limit event' ($parsed.seven_day.used_percentage -eq 63 -and $parsed.seven_day.resets_at -eq 1796580000) ($parsed | ConvertTo-Json -Compress)
+    Check 'no rate-limit event reads as nothing' ($null -eq (ConvertFrom-RateLimitEvent @('{"type":"result"}')))
 
     $qdir = Join-Path $tmp 'quota'
     New-Item -ItemType Directory -Force -Path $qdir | Out-Null

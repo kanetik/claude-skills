@@ -4,6 +4,44 @@ function Read-RateLimits([string] $StateDir) {
     try { Get-Content -LiteralPath (Join-Path $StateDir 'usage.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $null }
 }
 
+function ConvertFrom-RateLimitEvent([string[]] $Lines) {
+    $line = $Lines | Where-Object { $_ -match '"type"\s*:\s*"rate_limit_event"' } | Select-Object -Last 1
+    if (-not $line) { return $null }
+    $windows = try { ($line | ConvertFrom-Json).rate_limit_info.unifiedWindows } catch { $null }
+    if (-not $windows) { return $null }
+    $out = [ordered]@{}
+    foreach ($w in $windows.PSObject.Properties) { $out[$w.Name] = [ordered]@{ used_percentage = [math]::Round([double]$w.Value.utilization * 100); resets_at = $w.Value.resetsAt } }
+    [pscustomobject]$out
+}
+
+# The status line writes usage.json only while an interactive session is open, so an unattended
+# night would otherwise judge usage by whatever it read last.
+function Update-RateLimits([string] $StateDir, [datetime] $Now, [timespan] $MaxAge = [TimeSpan]::FromMinutes(10)) {
+    $file = Join-Path $StateDir 'usage.json'
+    $item = Get-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    if ($env:PICKUP_USAGE_REFRESH -eq 'off' -or ($item -and ($Now - $item.LastWriteTime) -lt $MaxAge)) { return }
+    if (-not (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue)) { return }
+    New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+    # Run from the state folder so no project's hooks or instructions load.
+    Push-Location $StateDir
+    try { $rl = ConvertFrom-RateLimitEvent ('Reply with: ok' | claude -p --model haiku --output-format stream-json --verbose --strict-mcp-config '--tools=' 2>$null) } catch { $rl = $null } finally { Pop-Location }
+    if ($rl) { $rl | ConvertTo-Json -Compress | Set-Content -LiteralPath $file }
+}
+
+function Test-BurnWindow([datetime] $Now, $RateLimits, [int] $Hours = 18) {
+    $w = if ($RateLimits) { $RateLimits.PSObject.Properties['seven_day'] }
+    if (-not $w -or $null -eq $w.Value -or -not $w.Value.PSObject.Properties['resets_at']) { return $false }
+    $left = [double]$w.Value.resets_at - [DateTimeOffset]::new($Now).ToUnixTimeSeconds()
+    $left -gt 0 -and $left -le $Hours * 3600
+}
+
+function Test-PickupRunning([string] $AgentsJson, [string] $Name) {
+    $sessions = try { @($AgentsJson | ConvertFrom-Json) } catch { @() }
+    $pattern = '^' + [regex]::Escape("$Name ") + '.*\((nightly|agent-go|burn), [A-Z][a-z]{2} \d{1,2} \d\d:\d\d\)$'
+    # shortcut: any state but done counts as running, so a session stuck on a prompt holds the burn until it ends.
+    [bool]($sessions | Where-Object { $_.PSObject.Properties['name'] -and $_.name -match $pattern -and -not ($_.PSObject.Properties['state'] -and $_.state -eq 'done') })
+}
+
 function Get-LaunchReason {
     param(
         [Parameter(Mandatory)][datetime] $Now,
@@ -11,10 +49,14 @@ function Get-LaunchReason {
         [string] $LastNightlyDate,
         [Nullable[datetime]] $LastLaunch,
         [timespan] $Guard = [TimeSpan]::FromMinutes(30),
-        [Parameter(Mandatory)][scriptblock] $HasGoIssue
+        [Parameter(Mandatory)][scriptblock] $HasGoIssue,
+        [switch] $Burn,
+        [scriptblock] $PickupRunning = { $false }
     )
     if ($null -ne $LastLaunch -and ($Now - $LastLaunch) -lt $Guard) { return $null }
-    if ($Now.TimeOfDay -ge $NightlyAt -and $LastNightlyDate -ne $Now.ToString('yyyy-MM-dd')) { return 'nightly' }
+    # In the burn window a new run starts whenever the last one has ended, in place of the nightly run.
+    if ($Burn -and -not (& $PickupRunning)) { return 'burn' }
+    if (-not $Burn -and $Now.TimeOfDay -ge $NightlyAt -and $LastNightlyDate -ne $Now.ToString('yyyy-MM-dd')) { return 'nightly' }
     if (& $HasGoIssue) { return 'go' }
     $null
 }
@@ -25,14 +67,17 @@ function Resolve-Launch {
         [Parameter(Mandatory)][string] $StateDir,
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][timespan] $NightlyAt,
-        [Parameter(Mandatory)][scriptblock] $HasGoIssue
+        [Parameter(Mandatory)][scriptblock] $HasGoIssue,
+        [scriptblock] $PickupRunning = { $false }
     )
     $launchStamp = Join-Path $StateDir "$Name.last-launch"
     $nightlyStamp = Join-Path $StateDir "$Name.last-nightly"
     $lastLaunch = try { [datetime]::Parse((Get-Content -LiteralPath $launchStamp -Raw -ErrorAction Stop).Trim()) } catch { $null }
     $lastNightly = try { (Get-Content -LiteralPath $nightlyStamp -Raw -ErrorAction Stop).Trim() } catch { '' }
-    $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue
+    $burn = Test-BurnWindow $Now (Read-RateLimits $StateDir)
+    $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue -Burn:$burn -PickupRunning $PickupRunning
     if (-not $reason) { return $null }
+    Update-RateLimits $StateDir $Now
     if (Get-QuotaHold -Now $Now -RateLimits (Read-RateLimits $StateDir)) { return $null }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     Set-Content -LiteralPath $launchStamp -Value ($Now.ToString('o'))
@@ -46,7 +91,8 @@ function Complete-Launch {
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][string] $Reason
     )
-    if ($Reason -eq 'nightly') { Set-Content -LiteralPath (Join-Path $StateDir "$Name.last-nightly") -Value ($Now.ToString('yyyy-MM-dd')) }
+    # A burn run stands in for the day's nightly run.
+    if ($Reason -in 'nightly', 'burn') { Set-Content -LiteralPath (Join-Path $StateDir "$Name.last-nightly") -Value ($Now.ToString('yyyy-MM-dd')) }
 }
 
 function Test-SessionStarted([string] $AgentsJson, [string] $SessionName) {
@@ -84,11 +130,14 @@ function Get-QuotaHold {
     param(
         [Parameter(Mandatory)][datetime] $Now,
         $RateLimits,
-        [int] $WeeklyCap = 70
+        [int] $WeeklyCap = 70,
+        [int] $BurnFiveHourCap = 75,
+        [int] $BurnWeeklyCap = 90
     )
     if ($null -eq $RateLimits) { return $null }
     $epoch = [DateTimeOffset]::new($Now).ToUnixTimeSeconds()
-    $caps = @{ five_hour = (Get-FiveHourCap $Now); seven_day = $WeeklyCap }
+    # The burn caps spend what the week would otherwise lose, keeping the rest for the owner.
+    $caps = if (Test-BurnWindow $Now $RateLimits) { @{ five_hour = $BurnFiveHourCap; seven_day = $BurnWeeklyCap } } else { @{ five_hour = (Get-FiveHourCap $Now); seven_day = $WeeklyCap } }
     foreach ($window in 'five_hour', 'seven_day') {
         $w = $RateLimits.PSObject.Properties[$window]
         if (-not $w -or $null -eq $w.Value) { continue }
