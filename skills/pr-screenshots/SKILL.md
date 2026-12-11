@@ -5,9 +5,10 @@ description: |
   is read, the GitHub mobile app and private repos included. Uploads the images
   as GitHub attachments (the same as dragging an image into a comment) through
   a dedicated signed-in Chrome profile, then adds a Screenshots section to the
-  PR body. Use when a PR changes something a person sees, when the user asks for
-  screenshots, before/after images or visual evidence on a PR, or invokes
-  /pr-screenshots.
+  PR body. Use at the start of work on a change to something a person sees, to
+  capture the before screenshots before the first edit; again when its PR is
+  opened; when the user asks for screenshots, before/after images or visual
+  evidence on a PR; or when they invoke /pr-screenshots.
 allowed-tools: Bash, Read
 ---
 

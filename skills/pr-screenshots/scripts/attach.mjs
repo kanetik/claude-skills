@@ -7,8 +7,8 @@
 //   node attach.mjs <owner/repo> <pr> <file>... upload; nothing is posted to the PR
 import { homedir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
-import { existsSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { existsSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const ATTACHMENT = /https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]{36}/;
 
@@ -76,7 +76,9 @@ async function attach(repo, pr, files) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Real paths on both sides: the skill folder is usually reached through a symlink or junction, which
+// import.meta.url resolves and argv[1] does not.
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   const [cmd, pr, ...files] = process.argv.slice(2);
   const run = cmd === 'login' ? login() : cmd && pr && files.length ? attach(cmd, pr, files) : null;
   if (!run) {
