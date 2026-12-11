@@ -97,6 +97,12 @@ mark_ready_on_convergence: false
 # a repo whose committed project file at the PR's base ref sets this `true`. SKILL.md "Review depth".
 auto_review_depth: false
 
+# A file in the REVIEWED repo listing paths the owner reads in full whatever the reviewers say:
+# one glob per line. The key and the file are both read from that repo at the PR's base ref, never
+# merged from the caller's layers, so a PR cannot point it at another file; changed files that match are listed in the final
+# summary and never hold the loop open. A repo without the file has no such list.
+high_risk_paths_file: .github/high-risk-paths
+
 # What a fix has to BUY to be worth a round -- an input to step 5's question 2 ("is it worth
 # acting on?"), and to nothing else. Override it with the project's own sentence, in the
 # project's own terms; the shipped default states the general rule the skill already follows,
