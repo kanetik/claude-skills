@@ -108,7 +108,7 @@ Before changing anything, write this summary in your own output, then go on with
 - the problem it solves;
 - the change you will make.
 
-Where the issue changes something a person sees and `/pr-screenshots` is available, invoke it now, before the first edit, to capture the before screenshots, and again once the PR is open to attach them.
+Where the issue changes something a person sees and `/pr-screenshots` is available, invoke it now, before the first edit, to capture the before screenshots, and again once the PR is open to attach them. A resumed build captures its before from the base branch, not the paused one. Where capturing or attaching fails, including a signed-out browser profile, there is nobody to sign in: say in the PR body why there are no screenshots, and go on.
 
 Follow the repository's own instructions (`CLAUDE.md`, `AGENTS.md`) for branching, worktrees, validation and PR conventions. They override anything here. Where the repo is not the session's working directory they were not loaded with the session, so read them from `<path>` first. In particular, run whatever "validate before a PR" step the repo defines, and say in the PR body if any part of it could not run. Every issue after a run's first starts from a fresh, up-to-date copy of the base those instructions name, never from an earlier issue's branch.
 
