@@ -6,9 +6,8 @@ description: |
   reads that PR's own record to name the earliest layer that missed it (local
   tests, CI, review, rollout) and whether a reviewer raised it and it was
   argued away, proposes a concrete check that would catch it next time, and
-  files one issue labelled escaped-defect: in the repo where the check would
-  live, or in a configured central repo when the gap is in shared tooling or
-  spans repos. Use when the user says a bug "got through", "escaped", "should
+  files one issue labelled escaped-defect in the repo that owns that check,
+  whether the defect's own repo or the shared tooling it uses. Use when the user says a bug "got through", "escaped", "should
   have been caught", asks to log an escaped defect, or invokes /escaped-defect
   with an issue, a crash, a fixing PR or a description.
 allowed-tools:
@@ -41,16 +40,13 @@ given, ask for the fixing commit or the file it lives in rather than guessing.
 
 ## Configuration
 
-Two keys, read from `escaped-defect.config.yml` in the Claude config directory
+One key, read from `escaped-defect.config.yml` in the Claude config directory
 (`CLAUDE_CONFIG_DIR` where it is set, otherwise `~/.claude`) and then from the
 defect repo's `.github/escaped-defect.config.yml`, the repo's value winning:
 
 | Key | Default | Purpose |
 |---|---|---|
-| `central_repo` | none | `owner/name` of the repo that collects escapes in shared tooling. With none set, every issue is filed in the defect's own repo. |
 | `label` | `escaped-defect` | The label every issue this skill files carries. |
-
-Never guess a central repo. A value that is unset is unset.
 
 ## 1. Find the introducing change
 
@@ -128,23 +124,35 @@ caught it, say that instead of proposing a weak one.
 
 ## 4. Decide where it goes
 
-One judgement: **the issue goes where its check would be built.**
+One judgement: **the issue goes in the repo that owns the check**, so whoever
+picks it up can build it there.
 
 - The check belongs in the defect's own repo (its tests, its CI caller, its
   own review config) → file it there.
-- The check belongs in tooling the repo shares with others (a reusable
-  workflow, a review skill, a fleet-wide convention), or the same gap has
-  already escaped in another repo → file it in `central_repo`, with a link to
-  the defect.
-- No `central_repo` configured → file it in the defect's own repo, whatever
-  the answer above was, and say where it would otherwise have gone.
+- The check belongs in tooling the repo shares with others → file it in the
+  repo that tooling lives in: the repo holding the reusable workflow it calls,
+  or the skill or hook it runs. For a convention several repos copy, the repo
+  their own docs name as its source of truth. Where nothing names one, ask
+  rather than picking. Link the defect from the issue.
 
-**Never move private details into a more public repo.** Before filing anywhere
-but the defect's own repo, compare the two repos' visibility
-(`gh repo view <owner>/<name> --json visibility --jq .visibility`). Where the
-destination is more visible than the source, file in the source repo instead
-and tell the user why. An issue cannot be unpublished, and a central log that
-leaks a private app's code paths does its damage on the first filing.
+The same gap escaping in more than one repo is not a reason to move the issue:
+the shared label is what lets those be read together across repos.
+
+**Two checks before filing anywhere but the defect's own repo.** Where either
+fails, file in the defect's own repo instead, name the repo the check belongs
+in, and tell the user why.
+
+- **The user maintains the destination.** `gh repo view <dest> --json
+  viewerPermission --jq .viewerPermission` must say `ADMIN` or `MAINTAIN`.
+  Shared tooling is often someone else's (a third-party Action, a plugin
+  installed from another author), and an issue there carries this defect's
+  analysis, under the user's account, to strangers.
+- **It is no more public than the source.** Compare the two repos'
+  visibility (`gh repo view <owner>/<name> --json visibility --jq
+  .visibility`). A private repo's code paths must never land in a more
+  visible one.
+
+An issue cannot be unpublished, so both checks run before the first filing.
 
 ## 5. File it
 
