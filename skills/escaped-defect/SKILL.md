@@ -138,13 +138,21 @@ picks it up can build it there.
 The same gap escaping in more than one repo is not a reason to move the issue:
 the shared label is what lets those be read together across repos.
 
-**Never move private details into a more public repo.** Before filing anywhere
-but the defect's own repo, compare the two repos' visibility
-(`gh repo view <owner>/<name> --json visibility --jq .visibility`). Where the
-destination is more visible than the source, file in the source repo instead
-and tell the user why. An issue cannot be unpublished, and one that leaks a
-private app's code paths does its damage on the first filing. The
-issue filed in the source repo still names the repo the check belongs in.
+**Two checks before filing anywhere but the defect's own repo.** Where either
+fails, file in the defect's own repo instead, name the repo the check belongs
+in, and tell the user why.
+
+- **The user maintains the destination.** `gh repo view <dest> --json
+  viewerPermission --jq .viewerPermission` must say `ADMIN` or `MAINTAIN`.
+  Shared tooling is often someone else's (a third-party Action, a plugin
+  installed from another author), and an issue there carries this defect's
+  analysis, under the user's account, to strangers.
+- **It is no more public than the source.** Compare the two repos'
+  visibility (`gh repo view <owner>/<name> --json visibility --jq
+  .visibility`). A private repo's code paths must never land in a more
+  visible one.
+
+An issue cannot be unpublished, so both checks run before the first filing.
 
 ## 5. File it
 
