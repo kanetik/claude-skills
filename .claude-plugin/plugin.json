@@ -1,6 +1,6 @@
 {
   "name": "kanetik-skills",
-  "description": "Translation, Play Store release notes, an iterative PR review loop with an independent skeptic, unattended issue pickup, post-merge cleanup, parked thoughts, and GA4 custom dimension registration.",
+  "description": "Translation, Play Store release notes, an iterative PR review loop with an independent skeptic, unattended issue pickup, post-merge cleanup, escaped-defect records, parked thoughts, and GA4 custom dimension registration.",
   "author": {
     "name": "Jeremy Kane",
     "url": "https://github.com/kanetik"
@@ -13,6 +13,7 @@
     "./skills/pr-review-skeptic",
     "./skills/pickup-issue",
     "./skills/post-merge-cleanup",
+    "./skills/escaped-defect",
     "./skills/parking-lot",
     "./skills/ga4-custom-dimension"
   ],
