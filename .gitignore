@@ -10,3 +10,7 @@ Thumbs.db
 # Type declarations Claude Code lays beside a mod each time it loads one
 skills/*/.claude-plugin/types/
 skills/*/tsconfig.json
+
+# Installed per machine by the skills that bundle a package.json
+skills/*/node_modules/
+skills/*/package-lock.json
