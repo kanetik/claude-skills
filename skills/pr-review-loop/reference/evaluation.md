@@ -277,6 +277,8 @@ The marker is machine-readable and the prose beside it is not, which is the poin
 | Longest live repair chain | `unknown` where it was neither carried nor established — never a bare number |
 | Cumulative diff growth | `none yet` before the loop's first repair commit, since there is no original to measure against until then |
 
+It also carries **the previous round's pre-push check**: catches raised, fixed and answered, with each answer's one line. That check posts nothing else, so this line is the only record of it a later context can read; the final summary's tally and its answered-catches bullet are built from these lines, plus the last round's check, which no round-state comment follows. A round that ran no check says so.
+
 It ends with:
 
 ```

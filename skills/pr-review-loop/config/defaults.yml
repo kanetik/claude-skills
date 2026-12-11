@@ -98,7 +98,8 @@ mark_ready_on_convergence: false
 auto_review_depth: false
 
 # A file in the REVIEWED repo listing paths the owner reads in full whatever the reviewers say:
-# one glob per line. Read at the PR's base ref; changed files that match are listed in the final
+# one glob per line. The key and the file are both read from that repo at the PR's base ref, never
+# merged from the caller's layers, so a PR cannot point it at another file; changed files that match are listed in the final
 # summary and never hold the loop open. A repo without the file has no such list.
 high_risk_paths_file: .github/high-risk-paths
 
