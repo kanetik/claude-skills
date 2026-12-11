@@ -41,7 +41,8 @@ given, ask for the fixing commit or the file it lives in rather than guessing.
 
 ## Configuration
 
-Two keys, read from `~/.claude/escaped-defect.config.yml` and then from the
+Two keys, read from `escaped-defect.config.yml` in the Claude config directory
+(`CLAUDE_CONFIG_DIR` where it is set, otherwise `~/.claude`) and then from the
 defect repo's `.github/escaped-defect.config.yml`, the repo's value winning:
 
 | Key | Default | Purpose |
