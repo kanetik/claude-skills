@@ -17,7 +17,6 @@ The skills here are deliberately small and single-purpose. Each one does **one j
 | [`/pickup-issue`](skills/pickup-issue/SKILL.md) | Pick up one open GitHub issue and carry it to a draft PR under review, without a human choosing it first. Every open issue is workable by default; it skips those that are assigned, blocked, dated for later, written by a bot or someone outside the repo, or labelled as not for an agent, and it triages at pickup instead of waiting for a ready label: an issue too vague to build gets specific questions and `needs-info`, not a guess, and one that has to wait on something gets `agent-defer`. When an issue ends without a PR, it takes the next, until one becomes a PR or none is left. One pickup in flight per repository at a time, except for an issue the owner names or labels `agent-go`, and in the last hours before the weekly usage limit resets, when scheduled runs keep taking issues to spend what the week would lose. When plan usage gets high it pauses at a clean point (a build pause notes on the issue where it stopped; a review pause labels the PR), and a later run continues. Building follows the consuming repo's own instructions, and the PR goes to `/pr-review-loop`. Bundles PowerShell scripts: one registers a Windows Task Scheduler task covering a nightly run, a 15-minute `agent-go` poll and the pre-reset burn, and one reports whether plan usage is over its caps. |
 | [`/post-merge-cleanup`](skills/post-merge-cleanup/SKILL.md) | Put a repo back to a clean state after a PR lands. Moves the session out of whatever worktree it was in and back to the main checkout, prunes remote-tracking refs, fast-forwards the default branch, and only then removes the worktrees, local branches and remote branches the merge made stale, plus clean detached worktrees whose commit is already in the default branch. A branch merged into the default branch is deleted, locally and on the remote, without asking, unless a running Claude Code session has it checked out, or it is the base or head of open PRs (checked with `gh` where available). Containment is decided by one explicit check against a ref that is current whether or not the checkout cooperated, so the skill can tell a branch whose work is safely contained from one holding commits that exist nowhere else. It refuses to delete anything holding uncommitted work — an untracked file in a worktree exists nowhere else — and deletes a squash-merged branch unasked only where `gh` shows a merged PR into the default branch whose head is exactly the branch's tip; otherwise it asks, with the commits in hand, since git alone cannot tell a squash-merge from work that never landed. Cleanup only: it doesn't merge the PR, close issues, or tag anything. |
 | [`/ga4-custom-dimension`](skills/ga4-custom-dimension/SKILL.md) | Register a Google Analytics 4 custom dimension from the command line, so an event parameter Firebase already collects becomes reportable instead of being rejected as "not a valid dimension". Its real job is timing: custom dimensions never backfill, so every event sent before registration reports as `(not set)` for that dimension permanently — which makes this something to run *ahead of* the release that starts emitting a parameter, not alongside it. It also knows the two routes that look right and are not, because both cost an afternoon to rediscover: GA4 MCP servers expose only reads, and default application-default credentials carry a scope that does not cover Analytics. The way through is a scoped token minted for a service account without touching ADC. Project identifiers stay in the consuming repo; the skill asks rather than guessing, since a dimension registered against the wrong property can only be archived, never deleted. |
-| [`/pr-screenshots`](skills/pr-screenshots/SKILL.md) | Put before-and-after screenshots in a pull request description so they show everywhere the PR is read. Images committed to a private repo render only in a signed-in browser and break in the GitHub mobile app; GitHub attachments render everywhere and stay as private as the repo, but have no upload API. So the skill uploads through a Chrome profile signed in once for the purpose, posts nothing itself, and writes the Screenshots section of the PR body. It also has the before captured first, before any edit, so it exists when the PR does. |
 
 ## Typical workflow
 
@@ -119,7 +118,6 @@ ln -s ~/Projects/claude-skills/skills/pr-review-skeptic   ~/.claude/skills/pr-re
 ln -s ~/Projects/claude-skills/skills/post-merge-cleanup  ~/.claude/skills/post-merge-cleanup
 ln -s ~/Projects/claude-skills/skills/parking-lot               ~/.claude/skills/parking-lot
 ln -s ~/Projects/claude-skills/skills/ga4-custom-dimension ~/.claude/skills/ga4-custom-dimension
-ln -s ~/Projects/claude-skills/skills/pr-screenshots ~/.claude/skills/pr-screenshots
 ```
 
 **Windows (directory junctions, no admin required):**
@@ -133,7 +131,6 @@ mklink /J "%USERPROFILE%\.claude\skills\pr-review-skeptic"  "%USERPROFILE%\Proje
 mklink /J "%USERPROFILE%\.claude\skills\post-merge-cleanup" "%USERPROFILE%\Projects\claude-skills\skills\post-merge-cleanup"
 mklink /J "%USERPROFILE%\.claude\skills\later"             "%USERPROFILE%\Projects\claude-skills\skills\later"
 mklink /J "%USERPROFILE%\.claude\skills\ga4-custom-dimension" "%USERPROFILE%\Projects\claude-skills\skills\ga4-custom-dimension"
-mklink /J "%USERPROFILE%\.claude\skills\pr-screenshots" "%USERPROFILE%\Projects\claude-skills\skills\pr-screenshots"
 ```
 
 ### Option C — plain copy
@@ -149,7 +146,6 @@ cp -r ~/Projects/claude-skills/skills/pr-review-skeptic   ~/.claude/skills/
 cp -r ~/Projects/claude-skills/skills/post-merge-cleanup  ~/.claude/skills/
 cp -r ~/Projects/claude-skills/skills/parking-lot               ~/.claude/skills/
 cp -r ~/Projects/claude-skills/skills/ga4-custom-dimension ~/.claude/skills/
-cp -r ~/Projects/claude-skills/skills/pr-screenshots ~/.claude/skills/
 ```
 
 `/parking-lot` needs a `SessionStart` hook to replay what you park. Option A ships it
