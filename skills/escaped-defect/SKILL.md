@@ -53,15 +53,31 @@ Never guess a central repo. A value that is unset is unset.
 
 ## 1. Find the introducing change
 
-Work from evidence, in this order, and stop at the first that answers:
+First decide what kind of defect it is, from the fix where there is one and
+from the faulty code where there is not:
 
-1. **The fix.** Where a fixing commit or PR exists, take the lines it removed
-   or changed and blame them at the fix's parent:
-   `git -C <path> blame -w <fix>^ -L <start>,<end> -- <file>`. The commit that
-   wrote the faulty lines is the introducing commit.
-2. **No fix yet.** Blame the faulty lines at the current default branch, or
-   use `git -C <path> log -S '<distinctive text>' --oneline -- <file>` to find
-   the commit that added them.
+- **Wrong code** — the fix's substance is removing or changing lines. The
+  introducing commit is the one that wrote them. With a fix, blame them at its
+  parent: `git -C <path> blame -w <fix>^ -L <start>,<end> -- <file>`. Without
+  one, blame them at the default branch, or find the commit that added them
+  with `git -C <path> log -S '<distinctive text>' --oneline -- <file>`.
+- **Missing code** — the fix's substance is added lines (a guard, check,
+  `await` or case), even where it also touches a line beside them, such as a
+  call that gains `await` or a brace that becomes `} else {`. There are no
+  faulty lines, and blaming the neighbourhood names whoever last touched it,
+  not who caused the defect. The introducing change is the one that created
+  the need for the addition: the call site that lacked it, or a change
+  elsewhere that broke what the code relied on (a callee that started
+  returning null, a call that became async). Work out which from the fix and
+  the defect report, then find that change: for a call site, read its
+  history oldest first, at the fix's parent or the default branch where there
+  is no fix (`git -C <path> log --reverse -L :<function>:<file> <fix>^`), and
+  take the commit where it first appears; for a broken precondition, the
+  commit that changed the callee. Where the oldest entry is a move, follow
+  it back to the file the code came from.
+
+Where neither pins one commit, the introducing change is **not traceable**: say
+so, with what you tried, and carry on to step 2 without a PR.
 
 Then map the commit to its PR:
 `gh api repos/<owner>/<name>/commits/<sha>/pulls --jq '.[] | select(.merged_at) | "\(.number) \(.html_url)"'`.
@@ -75,7 +91,9 @@ back (`-C -C`, or blame at that commit's parent) before deciding.
 
 ## 2. Name the layer that missed it
 
-Read the introducing PR's own record, not its description of itself:
+Read the introducing PR's own record, not its description of itself. With no
+PR, judge each layer as it stood for that commit; with no traceable change,
+review cannot be judged, so say so and judge the layers that exist today:
 
 - **Local checks.** What tests and hooks the repo runs before a push
   (`CLAUDE.md`, `AGENTS.md`, hook configs). Would any test that exists today
@@ -129,11 +147,16 @@ leaks a private app's code paths does its damage on the first filing.
 
 ## 5. File it
 
-**Look for an existing issue first.** Search the destination for the label and
-the introducing PR or commit:
-`gh issue list --repo <dest> --label <label> --state all --search '<PR URL or sha>' --json number,url`.
-A match means this escape is already recorded: comment on that issue with
-anything new and stop.
+**Look for an existing record of this defect first.** Search the destination
+under the label once for each link you hold (the report, the fix, the
+introducing PR or commit) and once for a few distinctive words of the defect
+itself:
+`gh issue list --repo <dest> --label <label> --state all --search '<link or words>' --json number,url,title`.
+Read every issue that comes back, since a link can appear in an unrelated
+record (a fix PR is often the introducing PR of a later defect). Where one
+records this defect, comment on it with anything new and stop. Otherwise file a
+new issue, linking any that came back for the same introducing change. One PR
+can let several defects through, and each is its own record.
 
 Create the label if it is missing (`gh label create <label> --repo <dest>`,
 which fails harmlessly when it exists). Then file:
@@ -145,7 +168,9 @@ gh issue create --repo <dest> --label <label> --title "<the defect, in a few wor
 The body has these sections, in this order:
 
 - **Defect**: what went wrong, for whom, and a link to the report or fix.
-- **Introduced by**: the PR (or the commit, saying no PR exists).
+- **Introduced by**: the PR; or the commit, saying no PR exists; or *not
+  traceable*, with what was tried. Link any other `escaped-defect` issue for
+  the same change.
 - **Missed by**: the layer from step 2, and what it lacked. Link any review
   thread that raised it.
 - **Proposed check**: from step 3.
