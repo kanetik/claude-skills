@@ -35,7 +35,7 @@ if ($Register -and $IsMacOS) {
     $jobArgs = @($pwsh, '-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-RepoDir', $RepoDir, '-NightlyAt', $NightlyAt)
     if ($DryRun) { "register $label ($taskName) every $PollMinutes min: $($jobArgs -join ' ')"; return }
     New-Item -ItemType Directory -Force -Path $stateDir, (Split-Path $plist) | Out-Null
-    # launchd runs one instance of a job at a time, which does what IgnoreNew does on Windows.
+    # launchd runs one instance of a job at a time, as IgnoreNew does; the Run path's watchdog bounds each poll.
     Set-Content -LiteralPath $plist -Value (Get-LaunchdPlist $label $jobArgs $RepoDir ($PollMinutes * 60) $env:PATH (Join-Path $stateDir "$name.launchd.log"))
     $domain = "gui/$(id -u)"
     launchctl bootout "$domain/$label" 2>$null
@@ -76,6 +76,8 @@ if ($Unregister) {
     return
 }
 
+# launchd starts no poll while one is still running and has no run-time limit, so a hung poll would stop every later one.
+if ($IsMacOS -and -not $DryRun) { Start-PollWatchdog ([TimeSpan]::FromMinutes(30)) }
 $claude = Get-Exe 'claude'
 $launchArgs = {
     param($reason, $chosen)

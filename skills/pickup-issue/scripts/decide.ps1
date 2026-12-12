@@ -4,6 +4,27 @@ function Get-PickupStateDir([string] $OS = (Get-ThisMachineOS)) {
     else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'pickup-issue' }
 }
 
+function Start-PollWatchdog([timespan] $After) {
+    # A timer thread has no runspace to run a script block, so the callback is compiled C#.
+    if (-not ('PickupWatchdog' -as [type])) {
+        Add-Type -TypeDefinition @'
+public static class PickupWatchdog {
+    static System.Threading.Timer timer;
+    public static void Arm(System.TimeSpan after) {
+        timer = new System.Threading.Timer(_ => {
+            System.Console.Error.WriteLine("pickup poll still running after " + after + "; ended so the next poll can run.");
+            // The hang is usually in a child (gh, claude), which would outlive this exit; a session claude --bg
+            // started belongs to the background service, not to this process, so it is not among them.
+            try { System.Diagnostics.Process.Start("pkill", "-TERM -P " + System.Environment.ProcessId).WaitForExit(5000); } catch { }
+            System.Environment.Exit(124);
+        }, null, after, System.Threading.Timeout.InfiniteTimeSpan);
+    }
+}
+'@
+    }
+    [PickupWatchdog]::Arm($After)
+}
+
 function Get-LaunchdLabel([string] $Name) { 'pickup-issue.' + ($Name -replace '[^A-Za-z0-9.-]', '-') }
 
 function Get-LaunchdPlist([string] $Label, [string[]] $Arguments, [string] $WorkingDirectory, [int] $IntervalSeconds, [string] $Path, [string] $Log) {

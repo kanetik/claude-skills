@@ -42,6 +42,10 @@ try {
     Check 'the plist leaves the started session running when the poll exits' ($kv['AbandonProcessGroup'].Name -eq 'true')
     Check 'the plist runs in the checkout and logs what the poll throws' ($kv['WorkingDirectory'].InnerText -eq '/repo' -and $kv['StandardErrorPath'].InnerText -eq '/s/demo.launchd.log')
     $launcherText = Get-Content $script -Raw
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    & pwsh -NoProfile -Command ". '$(Join-Path $PSScriptRoot 'scripts/decide.ps1')'; Start-PollWatchdog ([TimeSpan]::FromSeconds(1)); Start-Sleep 20" 2>$null
+    Check 'the poll watchdog ends a hung poll' ($LASTEXITCODE -eq 124 -and $sw.Elapsed.TotalSeconds -lt 15) "exit $LASTEXITCODE after $($sw.Elapsed.TotalSeconds)s"
+    Check 'a macOS poll arms the watchdog before anything can hang' ($launcherText -match '(?s)if \(\$IsMacOS -and -not \$DryRun\) \{ Start-PollWatchdog \(\[TimeSpan\]::FromMinutes\(30\)\) \}\r?\n\$claude = Get-Exe')
     Check 'macOS registration passes PATH and the poll interval in seconds' ($launcherText -match [regex]::Escape('$RepoDir ($PollMinutes * 60) $env:PATH'))
     Check 'macOS registration loads into the user GUI domain, replacing any earlier load' ($launcherText -match 'launchctl bootout "\$domain/\$label"' -and $launcherText -match 'launchctl bootstrap \$domain \$plist')
 
