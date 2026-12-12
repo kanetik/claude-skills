@@ -15,7 +15,10 @@ public static class PickupWatchdog {
             System.Console.Error.WriteLine("pickup poll still running after " + after + "; ended so the next poll can run.");
             // The hang is usually in a child (gh, claude), which would outlive this exit; a session claude --bg
             // started belongs to the background service, not to this process, so it is not among them.
-            try { System.Diagnostics.Process.Start("pkill", "-TERM -P " + System.Environment.ProcessId).WaitForExit(5000); } catch { }
+            foreach (var signal in new[] { "-TERM", "-KILL" }) {
+                try { System.Diagnostics.Process.Start("pkill", signal + " -P " + System.Environment.ProcessId).WaitForExit(5000); } catch { }
+                System.Threading.Thread.Sleep(5000);
+            }
             System.Environment.Exit(124);
         }, null, after, System.Threading.Timeout.InfiniteTimeSpan);
     }
@@ -25,7 +28,8 @@ public static class PickupWatchdog {
     [PickupWatchdog]::Arm($After)
 }
 
-function Get-LaunchdLabel([string] $Name) { 'pickup-issue.' + ($Name -replace '[^A-Za-z0-9.-]', '-') }
+# The folder name as it is: mapping characters away would give two checkouts one label, and the second registration would replace the first.
+function Get-LaunchdLabel([string] $Name) { "pickup-issue.$Name" }
 
 function Get-LaunchdPlist([string] $Label, [string[]] $Arguments, [string] $WorkingDirectory, [int] $IntervalSeconds, [string] $Path, [string] $Log) {
     $x = { [Security.SecurityElement]::Escape([string]$args[0]) }

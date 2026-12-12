@@ -32,7 +32,7 @@ try {
     # macOS: a per-user launchd agent, built here whatever this machine is.
     Check 'macOS state lives in Application Support' ((Get-PickupStateDir 'macOS') -eq (Join-Path $HOME 'Library/Application Support/pickup-issue'))
     Check 'Windows state stays in LocalApplicationData' ((Get-PickupStateDir 'Windows') -eq (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'pickup-issue'))
-    Check 'a launchd label is the repo folder with nothing launchd would mangle' ((Get-LaunchdLabel 'my app') -eq 'pickup-issue.my-app')
+    Check 'checkouts whose folder names differ only in punctuation get different launchd labels' ((Get-LaunchdLabel 'my app') -ne (Get-LaunchdLabel 'my-app'))
     $pl = [xml](Get-LaunchdPlist 'pickup-issue.demo' @('/opt/pwsh', '-File', '/a&b/pickup.ps1', '-NightlyAt', '03:00') '/repo' 900 '/opt/homebrew/bin:/usr/bin' '/s/demo.launchd.log')
     $kv = @{}; $keys = $pl.DocumentElement.dict.ChildNodes; for ($i = 0; $i -lt $keys.Count; $i += 2) { $kv[$keys[$i].InnerText] = $keys[$i + 1] }
     Check 'the plist parses and carries the label' ($kv['Label'].InnerText -eq 'pickup-issue.demo')
@@ -44,7 +44,7 @@ try {
     $launcherText = Get-Content $script -Raw
     $sw = [Diagnostics.Stopwatch]::StartNew()
     & pwsh -NoProfile -Command ". '$(Join-Path $PSScriptRoot 'scripts/decide.ps1')'; Start-PollWatchdog ([TimeSpan]::FromSeconds(1)); Start-Sleep 20" 2>$null
-    Check 'the poll watchdog ends a hung poll' ($LASTEXITCODE -eq 124 -and $sw.Elapsed.TotalSeconds -lt 15) "exit $LASTEXITCODE after $($sw.Elapsed.TotalSeconds)s"
+    Check 'the poll watchdog ends a hung poll' ($LASTEXITCODE -eq 124 -and $sw.Elapsed.TotalSeconds -lt 25) "exit $LASTEXITCODE after $($sw.Elapsed.TotalSeconds)s"
     Check 'a macOS poll arms the watchdog before anything can hang' ($launcherText -match '(?s)if \(\$IsMacOS -and -not \$DryRun\) \{ Start-PollWatchdog \(\[TimeSpan\]::FromMinutes\(30\)\) \}\r?\n\$claude = Get-Exe')
     Check 'macOS registration passes PATH and the poll interval in seconds' ($launcherText -match [regex]::Escape('$RepoDir ($PollMinutes * 60) $env:PATH'))
     Check 'macOS registration loads into the user GUI domain, replacing any earlier load' ($launcherText -match 'launchctl bootout "\$domain/\$label"' -and $launcherText -match 'launchctl bootstrap \$domain \$plist')
