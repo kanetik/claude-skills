@@ -125,6 +125,8 @@ try {
     Check 'PICKUP none completes the launch, so the nightly is not re-run all night' ($launcher -match '(?s)Number -eq 0\) \{[^}]*Complete-Launch[^}]*return')
     Check 'a paused review makes the choosing pass print PICKUP cleanup' ((Get-Content (Join-Path $PSScriptRoot 'SKILL.md') -Raw) -match 'open agent PR is labelled `agent-paused`, the last line is `PICKUP cleanup` or `PICKUP <n>`, never `PICKUP none`')
     Check 'the choosing pass is handed the agent PRs'' labels, so it can see a paused review' ($launcher -match 'body,labels --jq')
+    Check 'the state names this machine''s OS, which Machine labels need and a tool-less pass cannot look up' ($launcher -match "os = if \(\`$IsMacOS\) \{ 'macOS' \} elseif \(\`$IsLinux\) \{ 'Linux' \} else \{ 'Windows' \}")
+    Check 'an issue for another machine keeps its agent-go for that machine' ((Get-Content (Join-Path $PSScriptRoot 'SKILL.md') -Raw) -match 'excluded only for being another machine''s: leave its `agent-go`')
     Check 'PICKUP cleanup falls back to a plain launch' ($null -eq (Read-ChosenIssue @('PICKUP none', 'PICKUP cleanup')))
     Check 'no PICKUP line falls back to a plain launch' ($null -eq (Read-ChosenIssue @('error: something broke')))
     Check 'no output at all falls back to a plain launch' ($null -eq (Read-ChosenIssue @()))

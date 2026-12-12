@@ -90,6 +90,7 @@ $repoState = {
         collaborators = @(gh api "repos/$repo/collaborators" --paginate --jq '.[] | {login, permission: .role_name}' | ConvertFrom-Json)
         agent_prs = @(gh pr list --state all --label agent-pickup --limit 200 --json number,state,mergedAt,createdAt,body,labels --jq '.[] | .body |= ((. // "") | split("\n")[0]) | .labels |= map(.name)' | ConvertFrom-Json)
         triage_labels_md = if (Test-Path -LiteralPath $triage) { Get-Content -LiteralPath $triage -Raw }
+        os = if ($IsMacOS) { 'macOS' } elseif ($IsLinux) { 'Linux' } else { 'Windows' }
         open_issues = @($issues.Values | Sort-Object number)
     } | ConvertTo-Json -Depth 6
 }
