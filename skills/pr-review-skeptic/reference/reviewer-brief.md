@@ -12,7 +12,7 @@ The text handed to each blind reviewer. Substitute the slots, then pass the resu
 | `{{STATUS}}` | config `production_status` | "Shipping on Play, staged rollout." |
 | `{{ARCHITECTURE}}` | config `architecture` | "Compose UI, Room, WorkManager sync. Two modules." |
 | `{{PRIORITIES}}` | config `priorities`, else the default ladder | see [`../config/defaults.yml`](../config/defaults.yml) |
-| `{{REPO_PATH}}` | the staged worktree from stage 1 ([`mechanics.md`](mechanics.md) derives it), as a native absolute path | `…\Temp\pr-skeptic-acme-widget-42\pr-42` |
+| `{{REPO_PATH}}` | the staged worktree from stage 1 ([`mechanics.md`](mechanics.md) derives it), as `<tmp>`'s literal, forward slashes | `C:/Users/…/Temp/pr-skeptic-acme-widget-42/pr-42` |
 | `{{TASK}}` | [`task.md`](task.md): the task block with its sources, or the no-task block | see [`task.md`](task.md) |
 | `{{UNIT}}` | this reviewer's slice of the partition, described in the terms stage 3 partitioned in — on a later run that is the new code, so say so | "the sync layer: `data/sync/**`, 9 files" · "changes since the last review in the sync layer: 4 files" |
 | `{{FILES}}` | newline list of paths in this unit, each with its `A`/`M`/`D` status | `M data/sync/Merge.kt` … |
