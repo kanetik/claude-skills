@@ -123,8 +123,20 @@ try {
     Check 'an agent PR with no body does not fail the state fetch' ($launcher -match [regex]::Escape('.body |= ((. // "") | split'))
     Check 'the choosing pass reads the repository state from standard input' ($choose[0] -match '\(& \$repoState\) \| & \$claude') $choose[0]
     Check 'PICKUP none completes the launch, so the nightly is not re-run all night' ($launcher -match '(?s)Number -eq 0\) \{[^}]*Complete-Launch[^}]*return')
-    Check 'a paused review makes the choosing pass print PICKUP cleanup' ((Get-Content (Join-Path $PSScriptRoot 'SKILL.md') -Raw) -match 'open agent PR is labelled `agent-paused`, the last line is `PICKUP cleanup` or `PICKUP <n>`, never `PICKUP none`')
+    Check 'a paused review makes the choosing pass print PICKUP cleanup' ((Get-Content (Join-Path $PSScriptRoot 'SKILL.md') -Raw) -match 'open agent PR is labelled `agent-paused` and its issue is not another machine''s, the last line is `PICKUP cleanup` or `PICKUP <n>`, never `PICKUP none`')
     Check 'the choosing pass is handed the agent PRs'' labels, so it can see a paused review' ($launcher -match 'body,labels --jq')
+    Check 'the state names this machine''s OS, which Machine labels need and a tool-less pass cannot look up' ($launcher -match 'os = Get-ThisMachineOS')
+    Check 'the agent-go poll leaves out issues only another machine can build' ($launcher -match 'Test-GoIssueHere \$go @\(Get-OtherMachineLabels \$triageMd \(Get-ThisMachineOS\)\)')
+    $md = "# Labels`n`n| Label | Meaning |`n| --- | --- |`n| ``bug`` | x |`n`n## Machine labels`n`n| Label | Systems |`n| ----- | ------- |`n| ``iOS`` | macOS |`n| ``Desktop`` | macOS, Windows |`n| ``Prose`` | macOS or Windows |`n| Bare | Linux`n`n## No machine labels here`n`n| ``nope`` | Linux |`n`n## Later`n`n| ``late`` | Linux |"
+    Check 'machine labels come from their own section only, rows in another shape skipped' ((@(Get-OtherMachineLabels $md 'Windows') -join ',') -eq 'iOS,Bare') (@(Get-OtherMachineLabels $md 'Windows') -join ',')
+    Check 'a label listing several systems is not another machine''s on any of them' ((@(Get-OtherMachineLabels $md 'macOS') -join ',') -eq 'Bare')
+    Check 'no triage file means no machine labels' (@(Get-OtherMachineLabels $null 'Windows').Count -eq 0)
+    $iosGo = [pscustomobject]@{ labels = @('agent-go', 'iOS') }; $plainGo = [pscustomobject]@{ labels = @('agent-go', 'bug') }
+    Check 'an agent-go issue only another machine can build launches nothing here' (-not (Test-GoIssueHere @($iosGo) @('iOS')))
+    Check 'an agent-go issue this machine can build still launches' (Test-GoIssueHere @($iosGo, $plainGo) @('iOS'))
+    Check 'with no machine labels every agent-go issue launches' (Test-GoIssueHere @($iosGo) @())
+    Check 'an issue for another machine keeps its agent-go for that machine' ((Get-Content (Join-Path $PSScriptRoot 'SKILL.md') -Raw) -match 'excluded only for being another machine''s: leave its `agent-go`')
+    Check 'a paused review for another machine is left for that machine, in the run and the choosing pass' (((Get-Content (Join-Path $PSScriptRoot 'SKILL.md') -Raw) | Select-String -AllMatches 'agent-paused`( and its issue is| whose issue is) not another machine''s').Matches.Count -eq 2)
     Check 'PICKUP cleanup falls back to a plain launch' ($null -eq (Read-ChosenIssue @('PICKUP none', 'PICKUP cleanup')))
     Check 'no PICKUP line falls back to a plain launch' ($null -eq (Read-ChosenIssue @('error: something broke')))
     Check 'no output at all falls back to a plain launch' ($null -eq (Read-ChosenIssue @()))
