@@ -89,6 +89,29 @@ function Test-PickupRunning([string] $AgentsJson, [string] $Name, [datetime] $No
     })
 }
 
+function Get-ThisMachineOS { if ($IsMacOS) { 'macOS' } elseif ($IsLinux) { 'Linux' } else { 'Windows' } }
+
+# The labels in triage-labels.md's "Machine labels" section whose systems leave $OS out.
+function Get-OtherMachineLabels([string] $TriageMd, [string] $OS) {
+    $in = $false
+    foreach ($line in "$TriageMd" -split '\r?\n') {
+        if ($line -match '^#+\s') { $in = $line -match '^#+\s+Machine labels\s*$'; continue }
+        if (-not $in -or $line -notmatch '^\s*\|\s*`?([^|`]+?)`?\s*\|\s*([^|]+?)\s*(\||$)') { continue }
+        $label = $Matches[1]; $systems = @($Matches[2] -split '\s*,\s*')
+        # A row naming anything but these three (the header, the separator, systems written as prose) is skipped,
+        # so a table the script cannot read leaves the poll counting the issue rather than never counting it.
+        if (@($systems | Where-Object { $_ -cnotin 'macOS', 'Windows', 'Linux' }).Count) { continue }
+        if ($systems -notcontains $OS) { $label }
+    }
+}
+
+# Whether any agent-go issue is one this machine can build: an issue only another machine can build
+# keeps its agent-go for that machine, so counting it would launch runs here that cannot take it.
+function Test-GoIssueHere([object[]] $Issues, [string[]] $OtherMachineLabels) {
+    foreach ($i in $Issues) { if (-not @($i.labels | Where-Object { $OtherMachineLabels -contains $_ }).Count) { return $true } }
+    $false
+}
+
 function Get-LaunchReason {
     param(
         [Parameter(Mandatory)][datetime] $Now,

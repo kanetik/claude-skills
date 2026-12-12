@@ -57,12 +57,14 @@ $launchArgs = {
 }
 if ($DryRun) { "launch in ${RepoDir}: $claude $((& $launchArgs 'nightly') -join ' ')"; return }
 
+$triage = Join-Path $RepoDir 'docs/agents/triage-labels.md'
+$triageMd = if (Test-Path -LiteralPath $triage) { Get-Content -LiteralPath $triage -Raw }
 $hasGo = {
     Push-Location $RepoDir
     try {
-        $n = gh issue list --state open --label agent-go --json number --jq length
+        $go = @(gh issue list --state open --label agent-go --limit 200 --json labels --jq '.[] | {labels: [.labels[].name]}' | ConvertFrom-Json)
         if ($LASTEXITCODE -ne 0) { throw 'gh issue list failed.' }
-        [int]$n -gt 0
+        Test-GoIssueHere $go @(Get-OtherMachineLabels $triageMd (Get-ThisMachineOS))
     } finally { Pop-Location }
 }
 $repoState = {
@@ -81,7 +83,6 @@ $repoState = {
             $i | Add-Member last_claim_comment_at (gh api "repos/$repo/issues/$($i.number)/comments" --paginate --jq '.[] | select(.body | startswith("Claimed by an automated pickup run.")) | .created_at' | Select-Object -Last 1)
         }
     }
-    $triage = Join-Path $RepoDir 'docs/agents/triage-labels.md'
     [ordered]@{
         repository = $repo
         burn = $reason -eq 'burn'
@@ -89,8 +90,8 @@ $repoState = {
         now_utc = (Get-Date).ToUniversalTime().ToString('o')
         collaborators = @(gh api "repos/$repo/collaborators" --paginate --jq '.[] | {login, permission: .role_name}' | ConvertFrom-Json)
         agent_prs = @(gh pr list --state all --label agent-pickup --limit 200 --json number,state,mergedAt,createdAt,body,labels --jq '.[] | .body |= ((. // "") | split("\n")[0]) | .labels |= map(.name)' | ConvertFrom-Json)
-        triage_labels_md = if (Test-Path -LiteralPath $triage) { Get-Content -LiteralPath $triage -Raw }
-        os = if ($IsMacOS) { 'macOS' } elseif ($IsLinux) { 'Linux' } else { 'Windows' }
+        triage_labels_md = $triageMd
+        os = Get-ThisMachineOS
         open_issues = @($issues.Values | Sort-Object number)
     } | ConvertTo-Json -Depth 6
 }
