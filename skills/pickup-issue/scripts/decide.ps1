@@ -1,4 +1,71 @@
-function Get-PickupStateDir { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'pickup-issue' }
+function Get-PickupStateDir([string] $OS = (Get-ThisMachineOS)) {
+    # Spelled out on macOS: .NET's LocalApplicationData there moved between versions (~/.local/share, then Application Support).
+    if ($OS -eq 'macOS') { Join-Path $HOME 'Library/Application Support/pickup-issue' }
+    else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'pickup-issue' }
+}
+
+function Start-PollWatchdog([timespan] $After) {
+    # A timer thread has no runspace to run a script block, so the callback is compiled C#.
+    if (-not ('PickupWatchdog' -as [type])) {
+        Add-Type -TypeDefinition @'
+public static class PickupWatchdog {
+    static System.Threading.Timer timer;
+    public static void Arm(System.TimeSpan after) {
+        timer = new System.Threading.Timer(_ => {
+            System.Console.Error.WriteLine("pickup poll still running after " + after + "; ended so the next poll can run.");
+            // The hang is usually in a child (gh, claude), which would outlive this exit; a session claude --bg
+            // started belongs to the background service, not to this process, so it is not among them.
+            foreach (var signal in new[] { "-TERM", "-KILL" }) {
+                try { System.Diagnostics.Process.Start("pkill", signal + " -P " + System.Environment.ProcessId).WaitForExit(5000); } catch { }
+                System.Threading.Thread.Sleep(5000);
+            }
+            System.Environment.Exit(124);
+        }, null, after, System.Threading.Timeout.InfiniteTimeSpan);
+    }
+}
+'@
+    }
+    [PickupWatchdog]::Arm($After)
+}
+
+# The folder name as it is: mapping characters away would give two checkouts one label, and the second registration would replace the first.
+function Get-LaunchdLabel([string] $Name) { "pickup-issue.$Name" }
+
+function Get-LaunchdPlist([string] $Label, [string[]] $Arguments, [string] $WorkingDirectory, [int] $IntervalSeconds, [string] $Path, [string] $Log) {
+    $x = { [Security.SecurityElement]::Escape([string]$args[0]) }
+    $argXml = ($Arguments | ForEach-Object { "        <string>$(& $x $_)</string>" }) -join "`n"
+    # PATH: launchd hands agents a bare system PATH, so claude, gh and git resolve only from the registering shell's.
+    # AbandonProcessGroup: launchd otherwise kills what the poll leaves running when it exits, which can be the session it just started.
+    @"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$(& $x $Label)</string>
+    <key>ProgramArguments</key>
+    <array>
+$argXml
+    </array>
+    <key>WorkingDirectory</key>
+    <string>$(& $x $WorkingDirectory)</string>
+    <key>StartInterval</key>
+    <integer>$IntervalSeconds</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>$(& $x $Path)</string>
+    </dict>
+    <key>AbandonProcessGroup</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>$(& $x $Log)</string>
+    <key>StandardErrorPath</key>
+    <string>$(& $x $Log)</string>
+</dict>
+</plist>
+"@
+}
 
 function Read-RateLimits([string] $StateDir) {
     try { Get-Content -LiteralPath (Join-Path $StateDir 'usage.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $null }
@@ -174,8 +241,8 @@ function Test-SessionStarted([string] $AgentsJson, [string] $SessionName) {
     [bool]($sessions | Where-Object { $_.PSObject.Properties['name'] -and $_.name -eq $SessionName })
 }
 
-function Get-LaunchFailureHint([string] $Output) {
-    if ($Output -match 'reach the background service') { 'An elevated process probably owns the Claude background service; see "Unattended runs" in the pickup-issue SKILL.md.' }
+function Get-LaunchFailureHint([string] $Output, [string] $OS = (Get-ThisMachineOS)) {
+    if ($OS -eq 'Windows' -and $Output -match 'reach the background service') { 'An elevated process probably owns the Claude background service; see "Unattended runs" in the pickup-issue SKILL.md.' }
 }
 
 function Get-SessionName([string] $Name, [string] $Reason, [datetime] $Now, $Chosen) {

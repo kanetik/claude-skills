@@ -29,6 +29,26 @@ try {
     Check 'the task carries the nightly time' ($out -match '-NightlyAt 03:00') $out
     Check 'the task is never registered elevated' ((Get-Content $script -Raw) -notmatch 'RunLevel\s+Highest') 'an elevated task runs user-writable scripts with admin rights'
 
+    # macOS: a per-user launchd agent, built here whatever this machine is.
+    Check 'macOS state lives in Application Support' ((Get-PickupStateDir 'macOS') -eq (Join-Path $HOME 'Library/Application Support/pickup-issue'))
+    Check 'Windows state stays in LocalApplicationData' ((Get-PickupStateDir 'Windows') -eq (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'pickup-issue'))
+    Check 'checkouts whose folder names differ only in punctuation get different launchd labels' ((Get-LaunchdLabel 'my app') -ne (Get-LaunchdLabel 'my-app'))
+    $pl = [xml](Get-LaunchdPlist 'pickup-issue.demo' @('/opt/pwsh', '-File', '/a&b/pickup.ps1', '-NightlyAt', '03:00') '/repo' 900 '/opt/homebrew/bin:/usr/bin' '/s/demo.launchd.log')
+    $kv = @{}; $keys = $pl.DocumentElement.dict.ChildNodes; for ($i = 0; $i -lt $keys.Count; $i += 2) { $kv[$keys[$i].InnerText] = $keys[$i + 1] }
+    Check 'the plist parses and carries the label' ($kv['Label'].InnerText -eq 'pickup-issue.demo')
+    Check 'the plist polls on the interval in seconds' ($kv['StartInterval'].InnerText -eq '900')
+    Check 'the plist escapes its arguments and keeps them in order' ((@($kv['ProgramArguments'].string) -join ' ') -eq '/opt/pwsh -File /a&b/pickup.ps1 -NightlyAt 03:00')
+    Check 'the plist hands the job the registering PATH, which launchd does not' ($kv['EnvironmentVariables'].string -eq '/opt/homebrew/bin:/usr/bin')
+    Check 'the plist leaves the started session running when the poll exits' ($kv['AbandonProcessGroup'].Name -eq 'true')
+    Check 'the plist runs in the checkout and logs what the poll throws' ($kv['WorkingDirectory'].InnerText -eq '/repo' -and $kv['StandardErrorPath'].InnerText -eq '/s/demo.launchd.log')
+    $launcherText = Get-Content $script -Raw
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    & pwsh -NoProfile -Command ". '$(Join-Path $PSScriptRoot 'scripts/decide.ps1')'; Start-PollWatchdog ([TimeSpan]::FromSeconds(1)); Start-Sleep 20" 2>$null
+    Check 'the poll watchdog ends a hung poll' ($LASTEXITCODE -eq 124 -and $sw.Elapsed.TotalSeconds -lt 25) "exit $LASTEXITCODE after $($sw.Elapsed.TotalSeconds)s"
+    Check 'a macOS poll arms the watchdog before anything can hang' ($launcherText -match '(?s)if \(\$IsMacOS -and -not \$DryRun\) \{ Start-PollWatchdog \(\[TimeSpan\]::FromMinutes\(30\)\) \}\r?\n\$claude = Get-Exe')
+    Check 'macOS registration passes PATH and the poll interval in seconds' ($launcherText -match [regex]::Escape('$RepoDir ($PollMinutes * 60) $env:PATH'))
+    Check 'macOS registration loads into the user GUI domain, replacing any earlier load' ($launcherText -match 'launchctl bootout "\$domain/\$label"' -and $launcherText -match 'launchctl bootstrap \$domain \$plist')
+
     $out = (& $script -RepoDir $repo -Unregister -DryRun) -join "`n"
     Check 'unregister names the task' ($out -match 'demo-repo pickup') $out
 
@@ -98,7 +118,9 @@ try {
     Check 'the launched session is found by name' (Test-SessionStarted $agents 'app pickup (nightly, Oct 26 01:00)')
     Check 'a session that never registered is a failed launch' (-not (Test-SessionStarted $agents 'app pickup (nightly, Oct 27 01:00)'))
     Check 'unreadable agents output is a failed launch' (-not (Test-SessionStarted 'not json' 'x'))
-    Check 'an unreachable background service gets a hint' ((Get-LaunchFailureHint "Starting background service…`nCouldn't reach the background service (background service did not become reachable within 45s)") -match 'elevated process')
+    $unreachable = "Starting background service…`nCouldn't reach the background service (background service did not become reachable within 45s)"
+    Check 'an unreachable background service gets a hint' ((Get-LaunchFailureHint $unreachable 'Windows') -match 'elevated process')
+    Check 'the elevated-service hint is Windows only' ($null -eq (Get-LaunchFailureHint $unreachable 'macOS'))
     Check 'other launch failures get no hint' ($null -eq (Get-LaunchFailureHint 'Workspace not trusted.'))
     Set-Content (Join-Path $state 'demo.last-launch') ''
     Check 'an empty launch stamp does not stop the decision' ($null -ne (Resolve-Launch -Now $mon.AddDays(1) -StateDir $state -Name demo -NightlyAt $at -HasGoIssue $no))

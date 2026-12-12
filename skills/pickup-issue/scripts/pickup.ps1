@@ -26,6 +26,34 @@ function Get-Exe([string] $cmd) {
     $c.Source
 }
 
+if (($Register -or $Unregister) -and $IsLinux) { throw 'Scheduled pickup registers on Windows and macOS only; on Linux, run this script from a systemd timer or cron.' }
+$label = Get-LaunchdLabel $name
+$plist = Join-Path $HOME "Library/LaunchAgents/$label.plist"
+
+if ($Register -and $IsMacOS) {
+    $pwsh = Get-Exe 'pwsh'
+    $jobArgs = @($pwsh, '-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-RepoDir', $RepoDir, '-NightlyAt', $NightlyAt)
+    if ($DryRun) { "register $label ($taskName) every $PollMinutes min: $($jobArgs -join ' ')"; return }
+    New-Item -ItemType Directory -Force -Path $stateDir, (Split-Path $plist) | Out-Null
+    # launchd runs one instance of a job at a time, as IgnoreNew does; the Run path's watchdog bounds each poll.
+    Set-Content -LiteralPath $plist -Value (Get-LaunchdPlist $label $jobArgs $RepoDir ($PollMinutes * 60) $env:PATH (Join-Path $stateDir "$name.launchd.log"))
+    $domain = "gui/$(id -u)"
+    launchctl bootout "$domain/$label" 2>$null
+    # A bootstrap straight after a bootout can fail while the old job is still being torn down.
+    foreach ($try in 1..5) { launchctl bootstrap $domain $plist; if (-not $LASTEXITCODE) { break }; Start-Sleep 1 }
+    if ($LASTEXITCODE) { throw "launchctl bootstrap $domain $plist failed (exit $LASTEXITCODE)." }
+    "registered $label"
+    return
+}
+
+if ($Unregister -and $IsMacOS) {
+    if ($DryRun) { "unregister $label ($taskName)"; return }
+    launchctl bootout "gui/$(id -u)/$label" 2>$null
+    Remove-Item -LiteralPath $plist -ErrorAction SilentlyContinue
+    "unregistered $label"
+    return
+}
+
 if ($Register) {
     $pwsh = Get-Exe 'pwsh'
     # conhost --headless: a console program started directly by the task flashes a window on every poll.
@@ -48,6 +76,8 @@ if ($Unregister) {
     return
 }
 
+# launchd starts no poll while one is still running and has no run-time limit, so a hung poll would stop every later one.
+if ($IsMacOS -and -not $DryRun) { Start-PollWatchdog ([TimeSpan]::FromMinutes(30)) }
 $claude = Get-Exe 'claude'
 $launchArgs = {
     param($reason, $chosen)
