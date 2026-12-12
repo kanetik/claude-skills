@@ -36,7 +36,7 @@ if ($Register -and $IsMacOS) {
     if ($DryRun) { "register $label ($taskName) every $PollMinutes min: $($jobArgs -join ' ')"; return }
     New-Item -ItemType Directory -Force -Path $stateDir, (Split-Path $plist) | Out-Null
     # launchd runs one instance of a job at a time, as IgnoreNew does; the Run path's watchdog bounds each poll.
-    Set-Content -LiteralPath $plist -Value (Get-LaunchdPlist $label $jobArgs $RepoDir ($PollMinutes * 60) $env:PATH (Join-Path $stateDir "$name.launchd.log"))
+    Set-Content -LiteralPath $plist -Value (Get-LaunchdPlist $label $jobArgs $RepoDir ($PollMinutes * 60) $env:PATH (Join-Path $stateDir "$name.launchd.log") $env:DOTNET_ROOT)
     $domain = "gui/$(id -u)"
     launchctl bootout "$domain/$label" 2>$null
     # A bootstrap straight after a bootout can fail while the old job is still being torn down.

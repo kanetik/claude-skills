@@ -38,7 +38,11 @@ try {
     Check 'the plist parses and carries the label' ($kv['Label'].InnerText -eq 'pickup-issue.demo')
     Check 'the plist polls on the interval in seconds' ($kv['StartInterval'].InnerText -eq '900')
     Check 'the plist escapes its arguments and keeps them in order' ((@($kv['ProgramArguments'].string) -join ' ') -eq '/opt/pwsh -File /a&b/pickup.ps1 -NightlyAt 03:00')
-    Check 'the plist hands the job the registering PATH, which launchd does not' ($kv['EnvironmentVariables'].string -eq '/opt/homebrew/bin:/usr/bin')
+    $penv = $kv['EnvironmentVariables']
+    Check 'the plist hands the job the registering PATH, which launchd does not' ((@($penv.key) -join ',') -eq 'PATH' -and $penv.string -eq '/opt/homebrew/bin:/usr/bin')
+    $denv = ([xml](Get-LaunchdPlist 'pickup-issue.demo' @('/opt/pwsh') '/repo' 900 '/usr/bin' '/s/l.log' '/opt/homebrew/opt/dotnet/libexec')).DocumentElement.dict.dict
+    Check 'the plist hands the job the registering DOTNET_ROOT, which the Homebrew pwsh wrapper sets' (($denv.key -join ',') -eq 'PATH,DOTNET_ROOT' -and $denv.string[1] -eq '/opt/homebrew/opt/dotnet/libexec')
+    Check 'registration passes its DOTNET_ROOT to the plist' ((Get-Content $script -Raw) -match 'launchd\.log"\) \$env:DOTNET_ROOT\)')
     Check 'the plist leaves the started session running when the poll exits' ($kv['AbandonProcessGroup'].Name -eq 'true')
     Check 'the plist runs in the checkout and logs what the poll throws' ($kv['WorkingDirectory'].InnerText -eq '/repo' -and $kv['StandardErrorPath'].InnerText -eq '/s/demo.launchd.log')
     $launcherText = Get-Content $script -Raw

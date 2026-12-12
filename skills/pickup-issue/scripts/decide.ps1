@@ -31,10 +31,12 @@ public static class PickupWatchdog {
 # The folder name as it is: mapping characters away would give two checkouts one label, and the second registration would replace the first.
 function Get-LaunchdLabel([string] $Name) { "pickup-issue.$Name" }
 
-function Get-LaunchdPlist([string] $Label, [string[]] $Arguments, [string] $WorkingDirectory, [int] $IntervalSeconds, [string] $Path, [string] $Log) {
+function Get-LaunchdPlist([string] $Label, [string[]] $Arguments, [string] $WorkingDirectory, [int] $IntervalSeconds, [string] $Path, [string] $Log, [string] $DotnetRoot) {
     $x = { [Security.SecurityElement]::Escape([string]$args[0]) }
     $argXml = ($Arguments | ForEach-Object { "        <string>$(& $x $_)</string>" }) -join "`n"
     # PATH: launchd hands agents a bare system PATH, so claude, gh and git resolve only from the registering shell's.
+    # DOTNET_ROOT: Homebrew's pwsh is a wrapper that sets it; the binary the job runs cannot find .NET without it.
+    $dotnet = if ($DotnetRoot) { "`n        <key>DOTNET_ROOT</key>`n        <string>$(& $x $DotnetRoot)</string>" } else { '' }
     # AbandonProcessGroup: launchd otherwise kills what the poll leaves running when it exits, which can be the session it just started.
     @"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -54,7 +56,7 @@ $argXml
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>$(& $x $Path)</string>
+        <string>$(& $x $Path)</string>$dotnet
     </dict>
     <key>AbandonProcessGroup</key>
     <true/>
