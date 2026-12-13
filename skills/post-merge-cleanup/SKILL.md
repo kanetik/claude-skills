@@ -16,8 +16,10 @@ description: |
   delete anything holding uncommitted work, and asks rather than guessing
   wherever git cannot prove the work survived. Before changing anything, reviews
   the conversation for unfinished work that touches the PR, its branches or its
-  worktrees, and stops to report it rather than cleaning up; after cleanup,
-  lists what the user still has to do by hand to finish the work. Takes an
+  worktrees, and stops to report it rather than cleaning up; also stops after
+  that check where the session has more PRs still to build. After cleanup,
+  lists what the user still has to do by hand to finish the work, or says the
+  session is ready to archive. Takes an
   optional path to a local checkout, for a repo other than the session's working
   directory. Use when the user says a PR was merged, including a bare "merged"
   reply once a PR is ready to merge, or says "clean up branches", "clean up worktrees", "remove stale branches", "back
@@ -110,7 +112,14 @@ finishing it needs, and that the PR and session are not done until it is. Run
 the cleanup only once the user says it is done or tells you to go ahead
 anyway.
 
-Nothing blocking → carry on to step 1. Where the conversation holds no work on
+**More work is known to follow in this session** — the merged PR was one of
+several the session was set up to deliver, and the next one still needs
+building → report what the check found for the work that just merged, then
+stop. Run no cleanup: the session is not done, and the sweep would take the
+worktree and branches out from under the rest of it. The cleanup runs when the
+session's last PR merges.
+
+Nothing blocking and no more work to come → carry on to step 1. Where the conversation holds no work on
 this PR (a fresh session, a bare `/post-merge-cleanup`, "clean up branches"),
 there is nothing to review: carry on.
 
@@ -962,8 +971,11 @@ Then, last, **what is left for the user**: step 0's left-for-later items, plus
 anything the merged change itself makes them do by hand to finish this piece of
 work (a release to cut, a setting or secret to add, a deploy to check, a pull on
 another machine). One line each, saying what to do. Leave out issues filed
-during the session and caveats already raised: this list is actions only. With
-nothing left, say so in one line.
+during the session and caveats already raised: this list is actions only.
+
+Where the sweep kept nothing that needs the user's attention and this list is
+empty, end with one line: everything is complete and the session is ready to
+archive.
 
 ## Edge cases
 
