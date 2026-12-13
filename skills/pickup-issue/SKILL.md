@@ -31,7 +31,7 @@ allowed-tools:
 
 # Pick up an issue
 
-Requires `gh` (authenticated) and `jq`. One run opens at most one PR. When an issue ends without a PR (needs-info, deferred, already done, or a failed build), go back to step 1 and take the next, until an issue becomes a PR or step 1 finds nothing eligible. Each of those endings leaves the issue ineligible, so no issue is taken twice. A run given an issue number stops after that issue. A run given `chosen <n>` was not given a number in that sense: it keeps taking the next. A usage pause (Usage checkpoints) stops the run.
+Requires `gh` (authenticated) and `jq`. One run opens at most one PR. When an issue ends without a PR (needs-info, deferred, already done, or a failed build), go back to step 1 and take the next, until an issue becomes a PR or step 1 finds nothing eligible. Each of those endings leaves the issue ineligible, so no issue is taken twice. A run given an issue number stops after that issue. A run given `chosen <n>` was not given a number in that sense: it keeps taking the next. A usage pause (Usage checkpoints) stops the run. Outside a `choose-only` pass, every stop or exit below, in step 1 as anywhere else, ends with the report (step 5): where the run took no issue and finished no review, that report is the one line the exit asks for.
 
 A run given `burn` (on its own or after `chosen <n>`) skips the one-pickup limit in step 1; everything else is unchanged. The scheduled launcher passes it in the burn window (Usage caps), so leftover weekly usage goes to more issues, one run after another, instead of being lost at the reset.
 
@@ -107,10 +107,15 @@ An issue that turns out to be done already, or obsolete: comment with the eviden
 
 ## 4. Build
 
-Before changing anything, write this summary in your own output, then go on without waiting for a reply:
-- the issue: number and title;
-- the problem it solves;
-- the change you will make.
+Before changing anything, post the pickup pitch as a comment on the issue and send the same text to the owner as a message of its own, then go on without waiting for a reply. It is how the owner learns what the run took, so a one-line progress note such as "Claimed #142, reading the code" does not replace it, and an output style asking for brevity does not shorten it below this:
+
+```
+Picked up #<n>: <title>
+Problem: <one or two plain sentences: what is wrong or missing, and who it affects>
+Fix: <one or two plain sentences: the change you plan to make>
+```
+
+On a resumed build, post it again only if the plan changed or the issue has no comment by the authenticated account starting `Picked up #<n>:`.
 
 Follow the repository's own instructions (`CLAUDE.md`, `AGENTS.md`) for branching, worktrees, validation and PR conventions. They override anything here. Where the repo is not the session's working directory they were not loaded with the session, so read them from `<path>` first. In particular, run whatever "validate before a PR" step the repo defines, and say in the PR body if any part of it could not run. Every issue after a run's first starts from a fresh, up-to-date copy of the base those instructions name, never from an earlier issue's branch.
 
@@ -118,7 +123,7 @@ Follow the repository's own instructions (`CLAUDE.md`, `AGENTS.md`) for branchin
 
 The PR:
 - opened as a draft unless the repo says otherwise;
-- body starts with `Closes #<n>`;
+- body starts with `Closes #<n>`, then a `Problem:` line and a `Fix:` line, one or two plain sentences each, the fix saying what the PR actually changes;
 - labelled `agent-pickup`;
 - with an **Assumptions and decisions** section: every reading of an ambiguous requirement, gap you filled, scope you left out, and judgement call the owner did not make, one line each, with what you chose and the alternative. Write `None` only when there were none.
 
@@ -145,7 +150,15 @@ A run not given an issue number, which includes a `chosen <n>` run, checks plan 
 
 ## 5. Report
 
-One short paragraph per issue taken: the issue, the PR link (or why there is none, including a pause), and anything the owner has to do. Then the same **Assumptions and decisions** list the PR carries, review decisions included. If any checkpoint had no reading, say that usage was not checked.
+This is the run's last message, written after any review loop has ended: the loop's own summary does not replace it. For each PR this run opened, or whose review it resumed and finished, start with its pitch, the `Problem:` and `Fix:` lines copied from the PR body (where an older PR's body has none, first edit the body to add them under its `Closes #<n>` line, written from the issue and the PR's diff, leaving the rest of the body as it is):
+
+```
+#<n>: <title> -> <PR link>
+Problem: <from the PR body>
+Fix: <from the PR body>
+```
+
+Then one short paragraph per issue taken: the issue, the PR link (or why there is none, including a pause), and anything the owner has to do. Then why the run stopped, where step 1 or a usage checkpoint ended it. Then the same **Assumptions and decisions** list the PR carries, review decisions included. If any checkpoint had no reading, say that usage was not checked.
 
 ## Unattended runs (Windows and macOS)
 
