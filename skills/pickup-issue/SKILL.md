@@ -107,10 +107,15 @@ An issue that turns out to be done already, or obsolete: comment with the eviden
 
 ## 4. Build
 
-Before changing anything, write this summary in your own output, then go on without waiting for a reply:
-- the issue: number and title;
-- the problem it solves;
-- the change you will make.
+Before changing anything, post the pickup pitch as a comment on the issue and send the same text to the owner as a message of its own, then go on without waiting for a reply. It is how the owner learns what the run took, so a one-line progress note such as "Claimed #142, reading the code" does not replace it, and an output style asking for brevity does not shorten it below this:
+
+```
+Picked up #<n>: <title>
+Problem: <one or two plain sentences: what is wrong or missing, and who it affects>
+Fix: <one or two plain sentences: the change you plan to make>
+```
+
+On a resumed build, post it again only if the plan changed.
 
 Follow the repository's own instructions (`CLAUDE.md`, `AGENTS.md`) for branching, worktrees, validation and PR conventions. They override anything here. Where the repo is not the session's working directory they were not loaded with the session, so read them from `<path>` first. In particular, run whatever "validate before a PR" step the repo defines, and say in the PR body if any part of it could not run. Every issue after a run's first starts from a fresh, up-to-date copy of the base those instructions name, never from an earlier issue's branch.
 
@@ -118,7 +123,7 @@ Follow the repository's own instructions (`CLAUDE.md`, `AGENTS.md`) for branchin
 
 The PR:
 - opened as a draft unless the repo says otherwise;
-- body starts with `Closes #<n>`;
+- body starts with `Closes #<n>`, then a `Problem:` line and a `Fix:` line, one or two plain sentences each, the fix saying what the PR actually changes;
 - labelled `agent-pickup`;
 - with an **Assumptions and decisions** section: every reading of an ambiguous requirement, gap you filled, scope you left out, and judgement call the owner did not make, one line each, with what you chose and the alternative. Write `None` only when there were none.
 
@@ -145,7 +150,15 @@ A run not given an issue number, which includes a `chosen <n>` run, checks plan 
 
 ## 5. Report
 
-One short paragraph per issue taken: the issue, the PR link (or why there is none, including a pause), and anything the owner has to do. Then the same **Assumptions and decisions** list the PR carries, review decisions included. If any checkpoint had no reading, say that usage was not checked.
+This is the run's last message, written after any review loop has ended: the loop's own summary does not replace it. For each PR this run opened, or whose review it resumed and finished, start with its pitch, the `Problem:` and `Fix:` lines copied from the PR body:
+
+```
+#<n>: <title> -> <PR link>
+Problem: <from the PR body>
+Fix: <from the PR body>
+```
+
+Then one short paragraph per issue taken: the issue, the PR link (or why there is none, including a pause), and anything the owner has to do. Then the same **Assumptions and decisions** list the PR carries, review decisions included. If any checkpoint had no reading, say that usage was not checked.
 
 ## Unattended runs (Windows and macOS)
 
