@@ -150,7 +150,7 @@ A run not given an issue number, which includes a `chosen <n>` run, checks plan 
 
 ## 5. Report
 
-This is the run's last message, written after any review loop has ended: the loop's own summary does not replace it. For each PR this run opened, or whose review it resumed and finished, start with its pitch, the `Problem:` and `Fix:` lines copied from the PR body (where an older PR's body has none, add them under its `Closes #<n>` line first):
+This is the run's last message, written after any review loop has ended: the loop's own summary does not replace it. For each PR this run opened, or whose review it resumed and finished, start with its pitch, the `Problem:` and `Fix:` lines copied from the PR body (where an older PR's body has none, first edit the body to add them under its `Closes #<n>` line, written from the issue and the PR's diff, leaving the rest of the body as it is):
 
 ```
 #<n>: <title> -> <PR link>
