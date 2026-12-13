@@ -14,10 +14,13 @@ description: |
   squash-merged branch is deleted unasked too where gh shows a merged PR into
   the default branch whose head is exactly the branch's tip. Refuses to
   delete anything holding uncommitted work, and asks rather than guessing
-  wherever git cannot prove the work survived. Takes an optional path to a local
-  checkout, for a repo other than the session's working directory. Use when the
-  user says a PR was merged, or
-  says "clean up branches", "clean up worktrees", "remove stale branches", "back
+  wherever git cannot prove the work survived. Before changing anything, reviews
+  the conversation for unfinished work that touches the PR, its branches or its
+  worktrees, and stops to report it rather than cleaning up; after cleanup,
+  lists what the user still has to do by hand to finish the work. Takes an
+  optional path to a local checkout, for a repo other than the session's working
+  directory. Use when the user says a PR was merged, including a bare "merged"
+  reply once a PR is ready to merge, or says "clean up branches", "clean up worktrees", "remove stale branches", "back
   to main", or invokes /post-merge-cleanup.
 allowed-tools:
   - Bash
@@ -34,12 +37,15 @@ no longer exists on the remote, and a default branch several commits behind.
 This skill puts all of that back.
 
 **This skill only cleans up.** It does not merge the PR, close issues, tag a
-release, bump versions, or trigger CI. If the PR has not actually merged yet,
-say so and stop — there is nothing here to do.
+release, bump versions, or trigger CI. It checks the conversation for
+unfinished work before cleaning up (step 0) and names what is left afterwards
+(step 8), but does none of that work itself. If the PR has not actually merged
+yet, say so and stop — there is nothing here to do.
 
 ## When to use this skill
 
-The user says a PR merged, or asks to clean up branches or worktrees, get back
+The user says a PR merged — a bare "merged" in reply to a PR that is ready to
+merge counts — or asks to clean up branches or worktrees, get back
 to main, or drop stale local state. Also invoked directly as
 `/post-merge-cleanup`.
 
@@ -56,7 +62,10 @@ Call it `<repo>`, and take the first of these that applies:
 1. **A path the user passed** naming a local checkout (or any worktree of one).
 2. **A local path the request already names**, such as the worktree the merged
    branch was checked out in.
-3. **The session's working directory** — `git rev-parse --show-toplevel`.
+3. **The checkout of the PR this conversation worked on**, where the request
+   names none. A bare "merged" means that PR's repo, which need not be the
+   session's working directory.
+4. **The session's working directory** — `git rev-parse --show-toplevel`.
 
 Step 1 turns `<repo>` into `<main>`, the main checkout's path, and every later
 `git` command runs as `git -C <main>` or `git -C <worktree-path>`. The only
@@ -75,11 +84,41 @@ Push rights on the remote, for step 7's remote deletes. `gh` is optional: step
 squash-merge; without it step 5 falls back to a weaker test and step 6 asks. No `jq`, and no network access beyond what `git fetch`, `git push
 --delete` and `gh` need.
 
+## Step 0: Check the conversation for unfinished work
+
+Before any command that changes anything — before step 1 moves the session,
+before the fetch — read back through this conversation and list what it left
+undone. Read-only commands to confirm an item (`git status`, `gh pr view`) are
+fine.
+
+Look for anything said, asked for, agreed or promised and not yet done: a
+reviewer finding marked to fix and never pushed, a requested change, a step
+assigned to another machine or another session, a check or test the work said
+it would run, a follow-up the user said yes to, edits sitting uncommitted in
+the PR's worktree. Sort each item:
+
+- **Blocking** — finishing it would change the merged PR, or needs a branch or
+  worktree this run would remove: a fix that belongs on the branch, a commit
+  not yet pushed, another layer of the same stack, a step that must run in the
+  worktree.
+- **Left for later** — everything else: a manual step outside the repo (a
+  release, a setting, a deploy to check, a pull on another machine), or work
+  that needs none of what this run removes. Hold these for step 8.
+
+**Any blocking item → stop here and change nothing.** Report each one, what
+finishing it needs, and that the PR and session are not done until it is. Run
+the cleanup only once the user says it is done or tells you to go ahead
+anyway.
+
+Nothing blocking → carry on to step 1. Where the conversation holds no work on
+this PR (a fresh session, a bare `/post-merge-cleanup`, "clean up branches"),
+there is nothing to review: carry on.
+
 ## Step 1: Find the main checkout and leave any worktree
 
-Do this **first**. A worktree cannot be removed while a process is sitting
-inside it, and the session's working directory is very often the worktree that
-is about to be deleted.
+Do this **first** of the steps that change anything. A worktree cannot be
+removed while a process is sitting inside it, and the session's working
+directory is very often the worktree that is about to be deleted.
 
 ```bash
 git -C <repo> worktree list --porcelain
@@ -918,6 +957,13 @@ State plainly what happened:
 
 If nothing needed cleaning, say that in one line. A repo that was already clean
 is a normal outcome, not a failure.
+
+Then, last, **what is left for the user**: step 0's left-for-later items, plus
+anything the merged change itself makes them do by hand to finish this piece of
+work (a release to cut, a setting or secret to add, a deploy to check, a pull on
+another machine). One line each, saying what to do. Leave out issues filed
+during the session and caveats already raised: this list is actions only. With
+nothing left, say so in one line.
 
 ## Edge cases
 
