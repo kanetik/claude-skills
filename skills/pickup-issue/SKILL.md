@@ -115,7 +115,7 @@ Problem: <one or two plain sentences: what is wrong or missing, and who it affec
 Fix: <one or two plain sentences: the change you plan to make>
 ```
 
-On a resumed build, post it again only if the plan changed.
+On a resumed build, post it again only if the plan changed or the issue has no comment by the authenticated account starting `Picked up #<n>:`.
 
 Follow the repository's own instructions (`CLAUDE.md`, `AGENTS.md`) for branching, worktrees, validation and PR conventions. They override anything here. Where the repo is not the session's working directory they were not loaded with the session, so read them from `<path>` first. In particular, run whatever "validate before a PR" step the repo defines, and say in the PR body if any part of it could not run. Every issue after a run's first starts from a fresh, up-to-date copy of the base those instructions name, never from an earlier issue's branch.
 
@@ -150,7 +150,7 @@ A run not given an issue number, which includes a `chosen <n>` run, checks plan 
 
 ## 5. Report
 
-This is the run's last message, written after any review loop has ended: the loop's own summary does not replace it. For each PR this run opened, or whose review it resumed and finished, start with its pitch, the `Problem:` and `Fix:` lines copied from the PR body:
+This is the run's last message, written after any review loop has ended: the loop's own summary does not replace it. For each PR this run opened, or whose review it resumed and finished, start with its pitch, the `Problem:` and `Fix:` lines copied from the PR body (where an older PR's body has none, add them under its `Closes #<n>` line first):
 
 ```
 #<n>: <title> -> <PR link>
