@@ -31,7 +31,7 @@ allowed-tools:
 
 # Pick up an issue
 
-Requires `gh` (authenticated) and `jq`. One run opens at most one PR. When an issue ends without a PR (needs-info, deferred, already done, or a failed build), go back to step 1 and take the next, until an issue becomes a PR or step 1 finds nothing eligible. Each of those endings leaves the issue ineligible, so no issue is taken twice. A run given an issue number stops after that issue. A run given `chosen <n>` was not given a number in that sense: it keeps taking the next. A usage pause (Usage checkpoints) stops the run.
+Requires `gh` (authenticated) and `jq`. One run opens at most one PR. When an issue ends without a PR (needs-info, deferred, already done, or a failed build), go back to step 1 and take the next, until an issue becomes a PR or step 1 finds nothing eligible. Each of those endings leaves the issue ineligible, so no issue is taken twice. A run given an issue number stops after that issue. A run given `chosen <n>` was not given a number in that sense: it keeps taking the next. A usage pause (Usage checkpoints) stops the run. Outside a `choose-only` pass, every stop or exit below, in step 1 as anywhere else, ends with the report (step 5): where the run took no issue and finished no review, that report is the one line the exit asks for.
 
 A run given `burn` (on its own or after `chosen <n>`) skips the one-pickup limit in step 1; everything else is unchanged. The scheduled launcher passes it in the burn window (Usage caps), so leftover weekly usage goes to more issues, one run after another, instead of being lost at the reset.
 
@@ -158,7 +158,7 @@ Problem: <from the PR body>
 Fix: <from the PR body>
 ```
 
-Then one short paragraph per issue taken: the issue, the PR link (or why there is none, including a pause), and anything the owner has to do. Then the same **Assumptions and decisions** list the PR carries, review decisions included. If any checkpoint had no reading, say that usage was not checked.
+Then one short paragraph per issue taken: the issue, the PR link (or why there is none, including a pause), and anything the owner has to do. Then why the run stopped, where step 1 or a usage checkpoint ended it. Then the same **Assumptions and decisions** list the PR carries, review decisions included. If any checkpoint had no reading, say that usage was not checked.
 
 ## Unattended runs (Windows and macOS)
 
