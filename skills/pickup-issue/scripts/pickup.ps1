@@ -132,6 +132,8 @@ if (-not $reason) { return }
 # A signed-out CLI still registers a --bg session, which then dies on its first turn, so the launch check alone passes it.
 & $claude auth status *> $null
 if ($LASTEXITCODE) {
+    # Resolve-Launch already stamped this as a launch; nothing launched, so drop it or the 30-minute guard skips the next poll.
+    Remove-Item -LiteralPath (Join-Path $stateDir "$name.last-launch") -ErrorAction SilentlyContinue
     Add-Content -LiteralPath (Join-Path $stateDir "$name.log") -Value "$($now.ToString('o')) $reason NOT SIGNED IN: run 'claude /login' in a terminal; the run is retried on the next poll.`n"
     throw "claude is not signed in (claude auth status exit $LASTEXITCODE). Run 'claude /login'."
 }
