@@ -27,6 +27,10 @@ try {
     $out = (& $script -RepoDir $repo -Register -NightlyAt '03:00' -DryRun) -join "`n"
     Check 'register makes exactly one task, named after the repo folder' (([regex]::Matches($out, 'register ')).Count -eq 1 -and $out -match 'demo-repo pickup') $out
     Check 'the task carries the nightly time' ($out -match '-NightlyAt 03:00') $out
+    $src = Get-Content $script -Raw
+    Check 'a due launch checks the CLI sign-in before choosing or launching' ($src.IndexOf('auth status') -gt 0 -and $src.IndexOf('auth status') -lt $src.IndexOf('choose-only')) 'a signed-out CLI registers a session that dies on its first turn'
+    $signedOut = $src.Substring($src.IndexOf('auth status'), $src.IndexOf('choose-only') - $src.IndexOf('auth status'))
+    Check 'a signed-out poll drops its launch stamp, so the next poll can retry' ($signedOut -match 'Remove-Item[^\r\n]*last-launch') 'the 30-minute launch guard would skip the next poll'
     Check 'the task is never registered elevated' ((Get-Content $script -Raw) -notmatch 'RunLevel\s+Highest') 'an elevated task runs user-writable scripts with admin rights'
 
     # macOS: a per-user launchd agent, built here whatever this machine is.
