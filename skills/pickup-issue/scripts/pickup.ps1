@@ -132,6 +132,8 @@ $assertSignedIn = {
     param($reason)
     & $claude auth status *> $null
     if ($LASTEXITCODE) {
+        # Resolve-Launch calls this before it creates the state folder, which a first poll may not have yet.
+        New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
         Add-Content -LiteralPath (Join-Path $stateDir "$name.log") -Value "$($now.ToString('o')) $reason NOT SIGNED IN: run 'claude /login' in a terminal; the run is retried on the next poll.`n"
         throw "claude is not signed in (claude auth status exit $LASTEXITCODE). Run 'claude /login'."
     }
