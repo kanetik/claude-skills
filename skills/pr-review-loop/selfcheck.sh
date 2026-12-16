@@ -27,7 +27,7 @@ check "first-pass: a review that arrived after the wait still counts" \
 
 # --- introduced-by: which PRs are bug fixes, and whether the body carries the line ---
 IB="$here/scripts/introduced-by.sh"
-fix() { printf "$1" | sh "$IB" is-fix; }
+fix() { printf '%b' "$1" | sh "$IB" is-fix; }
 check "introduced-by: a conventional fix title is a fix" "$(fix 'fix: drop the stale cache\n')" yes
 check "introduced-by: a scoped breaking fix is a fix" "$(fix 'fix(sync)!: reorder writes\n')" yes
 check "introduced-by: a title starting Fix is a fix" "$(fix 'Fix crash on rotate\n')" yes
@@ -36,11 +36,17 @@ check "introduced-by: Fixture is not a fix" "$(fix 'Fixture cleanup\n')" no
 check "introduced-by: a feature is not a fix" "$(fix 'feat: add export\nenhancement\n')" no
 check "introduced-by: a bug label makes a fix" "$(fix 'Tidy sync\ndocs\nBug')" yes
 check "introduced-by: a label with spaces is one label" "$(fix 'Tidy sync\nnot a bug\n')" no
+check "introduced-by: a percent sign in the title is data" "$(fix 'fix: 100% done\n')" yes
+check "introduced-by: Fixes with a colon is a fix" "$(fix 'Fixes: crash on rotate\n')" yes
+check "introduced-by: Fix with a comma is a fix" "$(fix 'Fix, again, the sync race\n')" yes
 check "introduced-by: prefix is not a fix" "$(fix 'prefix: fix later\n')" no
 check "introduced-by: a title is data, never run" "$(printf '%s\n' 'Fix $(echo pwned >&2) crash' | sh "$IB" is-fix 2>&1)" yes
 check "introduced-by: a PR line is found" "$(printf 'Body.\r\n\r\nIntroduced by: #482\r\n' | sh "$IB" has-line)" yes
 check "introduced-by: unknown is found" "$(printf 'Introduced by: unknown\n' | sh "$IB" has-line)" yes
 check "introduced-by: a mention in prose is not the line" "$(printf 'This was Introduced by: #4 maybe\n' | sh "$IB" has-line)" no
+check "introduced-by: another casing with trailing text is the line" "$(printf 'introduced by: #7 (the cache PR)\n' | sh "$IB" has-line)" yes
+check "introduced-by: an emphasised label is the line" "$(printf '**Introduced by:** #12\n' | sh "$IB" has-line)" yes
+check "introduced-by: a word after unknown is not a number" "$(printf 'Introduced by: unknownish\n' | sh "$IB" has-line)" no
 check "introduced-by: no line" "$(printf 'Fixes the thing.\n' | sh "$IB" has-line)" no
 check "introduced-by: an empty body has no line" "$(printf '' | sh "$IB" has-line)" no
 
