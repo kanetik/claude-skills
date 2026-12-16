@@ -19,6 +19,7 @@ One value the loop depends on is **not** its own: the severity floor that decide
 | `whole_change_taper` | `1` | How many **consecutive whole-change reads with no blocking finding** satisfy step 4's third convergence condition when the last of them sits behind HEAD. Counts reads, not rounds. A read counts only while it is still on the branch and everything after it is the loop's own, so a blocking read, an external push and a history rewrite all re-arm it. See below. |
 | `auto_review_depth` | `false` | Before the loop, decide per PR between no review (`ready`), one skeptic pass (`single`) and the full loop (`loop`), with `scripts/review-depth.sh` (SKILL.md "Review depth"). Only for a PR whose own repo opted in, as for `mark_ready_on_convergence`. See below. |
 | `high_risk_paths_file` | `.github/high-risk-paths` | Path to a glob list in the reviewed PR's repo. Both the key and the file are read from that repo at the PR's base ref, never from the merged config, so a PR cannot point it elsewhere. Changed files matching it are listed in the final summary as files the owner reads in full. Never holds the loop open. |
+| `label_fixes` | `true` | At kickoff, judge whether a PR that no `fix` title or `bug` label marks fixes behaviour already wrong at its base, and where it does, add the `bug` label (created in the repo where missing) with the `Introduced by:` line (SKILL.md step 7). `false` turns the judgement and the labelling off; the title and label rules still get the `Introduced by:` line. A PR's own repo can turn it off for its PRs; see below. |
 | `fix_bar` | a general sentence, below | What a fix has to buy to be worth a round, in the project's own words. An input to step 5's question 2 only (`reference/evaluation.md`); it never decides whether a finding is *correct*, and it can never license leaving a blocking severity. |
 
 ### An empty `reviewers` is a configuration error, not a mode
@@ -98,6 +99,14 @@ Without it, a spelling fix in a README gets the same rounds as a new feature. Wi
 
 **Why off, and why scoped.** It sends the PR's title, description and diff to a third party, and it can take a PR out of draft with no reviewer having read it. Neither is something a repo agrees to by having this skill installed, so the key is honoured only where `mark_ready_on_convergence` would be: the working directory's repo, or a repo whose own `.github/pr-review-loop.config.yml` at the PR's base ref sets it. Running from a directory that is not the PR's repo, each repo opts in with its own committed file.
 
+### `label_fixes` is on by default, and the PR's repo can turn it off
+
+A title or label rule finds only the fixes whose authors named them that way, and most do not: "Don't crash when…" is a fix with no `fix` in it. The loop already reads every PR's diff, so at kickoff it judges the rest, and a fix gets the `bug` label that whatever reads merged fixes looks for, beside the `Introduced by:` line. The judgement is the loop's; no script makes it, and an unsure call is a no.
+
+It ships on, unlike `mark_ready_on_convergence`, because a label is cheap to remove and changes nothing about what can merge. But it writes to the PR's repo, creating a label there where the repo has none, so the merged config alone does not decide it: a PR's own repo setting `label_fixes: false` in its `.github/pr-review-loop.config.yml` **at the PR's base ref** turns it off for that repo's PRs, on any run. The reverse does not hold — a repo cannot turn it on against a caller who set it `false`.
+
+The judgement is made once per PR and recorded on it: a yes by the `Introduced by:` line, a no by a `<!-- pr-review-loop: not a fix -->` mark on its own line at the end of the body. A run that finds either never judges again, so the answer cannot flip as the PR grows. The mark does not outrank the title and label rules: a person who retitles a marked PR `fix: ...` or adds `bug` has corrected the no, and the next run writes the line. The loop never removes a `bug` label.
+
 ### `fix_bar`, and the project description it sits beside
 
 Step 5's second question is whether a finding is *worth acting on*, and it is asked against something. Without a statement of what this project is and what it counts as worth it, that question is asked in the abstract by a reader whose default disposition is to fix — which is how a run acknowledges 8% of what it is handed and reads every remaining round as obviously necessary.
@@ -120,7 +129,7 @@ Part of what is needed is **already published by the reviewed repo, on the runs 
 bundled defaults  <  ~/.claude/pr-review-loop.config.yml (optional)  <  <orchestrator-repo>/.github/pr-review-loop.config.yml (project)
 ```
 
-Bundled defaults are always present (the self-sufficient baseline). User-level is optional and additive — read it *if it exists*; if it doesn't, that's fine, never require it. Project `.github/pr-review-loop.config.yml` in the orchestrator repo (SKILL.md "Preconditions"), read from that repo's local checkout, wins. **Merge is per-key**, not whole-file replace — a project file setting only `max_iterations` inherits the rest from below. The merged config applies to ALL PRs in the run, including cross-repo ones (they don't pull config from their own repos) — with three exceptions, the opt-ins for `mark_ready_on_convergence` and `auto_review_depth` and the path in `high_risk_paths_file`, which are read from the PR's own repo at its base ref (above).
+Bundled defaults are always present (the self-sufficient baseline). User-level is optional and additive — read it *if it exists*; if it doesn't, that's fine, never require it. Project `.github/pr-review-loop.config.yml` in the orchestrator repo (SKILL.md "Preconditions"), read from that repo's local checkout, wins. **Merge is per-key**, not whole-file replace — a project file setting only `max_iterations` inherits the rest from below. The merged config applies to ALL PRs in the run, including cross-repo ones (they don't pull config from their own repos) — with four exceptions, the opt-ins for `mark_ready_on_convergence` and `auto_review_depth`, the opt-out for `label_fixes` and the path in `high_risk_paths_file`, which are read from the PR's own repo at its base ref (above).
 
 ## Retired keys
 

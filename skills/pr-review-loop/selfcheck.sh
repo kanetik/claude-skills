@@ -25,7 +25,7 @@ check "first-pass: a review that arrived after the wait still counts" \
   "$(printf 'requested=no\nreviewed=yes\nelapsed=900\nwait=600\n' | sh "$here/scripts/first-pass.sh" classify)" \
   arrived
 
-# --- introduced-by: which PRs are bug fixes, and whether the body carries the line ---
+# --- introduced-by: which PRs are bug fixes, whether the body carries the line, and whether a run judged it not a fix ---
 IB="$here/scripts/introduced-by.sh"
 fix() { printf '%b' "$1" | sh "$IB" is-fix; }
 check "introduced-by: a conventional fix title is a fix" "$(fix 'fix: drop the stale cache\n')" yes
@@ -49,6 +49,10 @@ check "introduced-by: an emphasised label is the line" "$(printf '**Introduced b
 check "introduced-by: a word after unknown is not a number" "$(printf 'Introduced by: unknownish\n' | sh "$IB" has-line)" no
 check "introduced-by: no line" "$(printf 'Fixes the thing.\n' | sh "$IB" has-line)" no
 check "introduced-by: an empty body has no line" "$(printf '' | sh "$IB" has-line)" no
+check "introduced-by: the not-a-fix mark on its own line is a judged no" "$(printf 'Body.\r\n\r\n<!-- pr-review-loop: not a fix -->\r\n' | sh "$IB" judged-no)" yes
+check "introduced-by: the mark quoted in prose is not a judged no" "$(printf 'Writes a `<!-- pr-review-loop: not a fix -->` mark.\n' | sh "$IB" judged-no)" no
+check "introduced-by: a body without the mark is not a judged no" "$(printf 'Fixes the thing.\n' | sh "$IB" judged-no)" no
+check "introduced-by: an empty body is not a judged no" "$(printf '' | sh "$IB" judged-no)" no
 
 # --- closure check: a fix that covers two of three callers ---
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t closure)

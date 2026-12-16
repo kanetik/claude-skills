@@ -105,6 +105,15 @@ mark_ready_on_convergence: false
 # a repo whose committed project file at the PR's base ref sets this `true`. SKILL.md "Review depth".
 auto_review_depth: false
 
+# At kickoff, judge whether a PR the title and label rules miss fixes a defect -- behaviour already
+# wrong at the PR's base -- and where it does, add the `bug` label (creating it in the repo where it
+# is missing) beside the `Introduced by:` line. A judged no is recorded in the body as
+# `<!-- pr-review-loop: not a fix -->`, so a later run does not judge again. `false` keeps only the
+# title and label rules, and writes no label and no mark. Because labelling acts on the PR's repo, a
+# `false` in that repo's own committed project file at the PR's base ref turns it off for its PRs
+# whatever the merged config says. SKILL.md step 7.
+label_fixes: true
+
 # A file in the REVIEWED repo listing paths the owner reads in full whatever the reviewers say:
 # one glob per line. The key and the file are both read from that repo at the PR's base ref, never
 # merged from the caller's layers, so a PR cannot point it at another file; changed files that match are listed in the final

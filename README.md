@@ -62,7 +62,7 @@ first_pass_reviewers: [copilot]   # the default; [] turns it off
 
 The built-in `/code-review` is the opposite case: it finds real bugs on a first read that a blind reviewer often reaches only rounds later, so it runs once at the start, at effort `high`, and its findings are fixed with the first round's. It never runs again: its comments carry no reviewer marker, so nothing on the PR could settle them, and a second run would re-raise them every round. The loop records on the PR that it ran. Where Claude Code's built-in isn't installed, the loop skips it.
 
-On a bug-fix PR — a `fix` title or a `bug` label — the loop also adds `Introduced by: #<PR>` (or `unknown`) to the description, found by blaming the lines the fix changes, so merged fixes can be traced to the change that caused them.
+At kickoff the loop also decides whether the PR fixes a defect, behaviour already wrong before it: from a `fix` title or a `bug` label where there is one, and otherwise by reading the diff, the description and any linked issue. A fix gets the `bug` label and `Introduced by: #<PR>` (or `unknown`) in its description, found by blaming the lines the fix changes, so merged fixes can be found and traced to the change that caused them. `label_fixes: false` turns the judgement and the labelling off; the title and label rules still get the `Introduced by:` line.
 
 Turn off any automatic Copilot review on the repository (a ruleset, or the account setting) — the loop's request is meant to be the only one.
 
