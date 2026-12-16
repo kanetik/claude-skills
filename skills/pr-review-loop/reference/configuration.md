@@ -105,7 +105,7 @@ A title or label rule finds only the fixes whose authors named them that way, an
 
 It ships on, unlike `mark_ready_on_convergence`, because a label is cheap to remove and changes nothing about what can merge. But it writes to the PR's repo, creating a label there where the repo has none, so the merged config alone does not decide it: a PR's own repo setting `label_fixes: false` in its `.github/pr-review-loop.config.yml` **at the PR's base ref** turns it off for that repo's PRs, on any run. The reverse does not hold — a repo cannot turn it on against a caller who set it `false`.
 
-The decision is made once per PR and recorded on it: a yes by the `Introduced by:` line, a no by a `<!-- pr-review-loop: not a fix -->` mark at the end of the body. A run that finds either never judges again, so the answer cannot flip as the PR grows, and the loop never removes a `bug` label.
+The judgement is made once per PR and recorded on it: a yes by the `Introduced by:` line, a no by a `<!-- pr-review-loop: not a fix -->` mark on its own line at the end of the body. A run that finds either never judges again, so the answer cannot flip as the PR grows. The mark does not outrank the title and label rules: a person who retitles a marked PR `fix: ...` or adds `bug` has corrected the no, and the next run writes the line. The loop never removes a `bug` label.
 
 ### `fix_bar`, and the project description it sits beside
 
