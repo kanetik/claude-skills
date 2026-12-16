@@ -199,17 +199,18 @@ try {
     Copy-Item (Join-Path $bstate 'usage.json') $nosign
     (Get-Item (Join-Path $nosign 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
     $signedOut = try { Resolve-Launch -Now $sun2 -StateDir $nosign -Name demo -NightlyAt $at -HasGoIssue $no -AssertSignedIn { param($r) throw "signed out ($r)" }; 'no error' } catch { "$_" }
-    Check 'burn: a signed-out poll reports it, not the stale reading the failed refresh leaves' ($signedOut -eq 'signed out (burn)') "$signedOut"
+    Check 'burn: a signed-out poll reports it, not the stale reading the failed refresh leaves' ($signedOut -eq 'signed out (burn window)') "$signedOut"
     Check 'a signed-out poll writes no launch stamp, so the next poll can retry' (-not (Test-Path (Join-Path $nosign 'demo.last-launch')))
     Check 'burn: a signed-out poll does not mark tonight''s nightly handled' (-not (Test-Path (Join-Path $nosign 'demo.last-nightly')))
     $signedOut = try { Resolve-Launch -Now $sun2 -StateDir $nosign -Name demo -NightlyAt $at -HasGoIssue $no -PickupRunning $yes -AssertSignedIn { param($r) throw "signed out ($r)" }; 'no error' } catch { "$_" }
-    Check 'burn: a signed-out poll reports it even when the listing reads as running' ($signedOut -eq 'signed out (burn)') "$signedOut"
+    Check 'burn: a signed-out poll reports it even when the listing reads as running' ($signedOut -eq 'signed out (burn window)') "$signedOut"
     $fresh = Join-Path $tmp 'no-state-yet'
     $signedOut = try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh demo $sun2 'nightly'; 'no error' } catch { "$_" }
     Check 'signed out on a first poll: the state folder is made and NOT SIGNED IN logged before the poll fails' ($signedOut -match 'not signed in' -and (Get-Content (Join-Path $fresh 'demo.log') -Raw -ErrorAction SilentlyContinue) -match 'nightly NOT SIGNED IN') "$signedOut"
     $signedIn = Join-Path $tmp 'signed-in'
-    Assert-SignedIn { $global:LASTEXITCODE = 0 } $signedIn demo $sun2 'nightly'
+    Assert-SignedIn { $global:authArgs = $args -join ' '; $global:LASTEXITCODE = 0 } $signedIn demo $sun2 'nightly'
     Check 'signed in: the check passes and writes nothing' (-not (Test-Path $signedIn))
+    Check 'the sign-in check asks claude auth status' ($global:authArgs -eq 'auth status') "$global:authArgs"
     Check 'burn: a burn-window poll stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
     $held = Join-Path $tmp 'burn-held'
     New-Item -ItemType Directory -Force -Path $held | Out-Null

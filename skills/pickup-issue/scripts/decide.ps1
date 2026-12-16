@@ -217,8 +217,8 @@ function Resolve-Launch {
     $burn = Test-BurnWindow $Now (Read-RateLimits $StateDir)
     # Signed out, the session listing and the usage refresh can both fail and hold the burn, hiding the cause,
     # and the nightly stamp below would mark a night handled that nothing could run.
-    if ($burn) { & $AssertSignedIn 'burn' }
-    # The burn stands in for every nightly run inside its window, launched or held, so the reset itself does not start one.
+    if ($burn) { & $AssertSignedIn 'burn window' }
+    # A signed-in burn poll stands in for every nightly run inside its window, launched or held, so the reset itself does not start one.
     # Before today's nightly time the window has not reached it yet: a reset that comes first leaves that nightly to the new week.
     if ($burn -and $Now.TimeOfDay -ge $NightlyAt) {
         New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
@@ -234,13 +234,13 @@ function Resolve-Launch {
     $reason
 }
 
-# A signed-out CLI still registers a --bg session, which then dies on its first turn, so the launch check alone passes it.
+# A signed-out CLI still registers a --bg session, which then dies on its first turn, so a session that appears does not show the CLI can run it.
 function Assert-SignedIn($Claude, [string] $StateDir, [string] $Name, [datetime] $Now, [string] $Reason) {
     & $Claude auth status *> $null
     if (-not $LASTEXITCODE) { return }
     # Resolve-Launch calls this before it creates the state folder, which a first poll may not have yet.
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
-    Add-Content -LiteralPath (Join-Path $StateDir "$Name.log") -Value "$($Now.ToString('o')) $Reason NOT SIGNED IN: run 'claude /login' in a terminal; the run is retried on the next poll.`n"
+    Add-Content -LiteralPath (Join-Path $StateDir "$Name.log") -Value "$($Now.ToString('o')) $Reason NOT SIGNED IN: run 'claude /login' in a terminal; no run starts until then.`n"
     throw "claude is not signed in (claude auth status exit $LASTEXITCODE). Run 'claude /login'."
 }
 
