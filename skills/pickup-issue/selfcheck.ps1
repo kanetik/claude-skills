@@ -28,7 +28,7 @@ try {
     Check 'register makes exactly one task, named after the repo folder' (([regex]::Matches($out, 'register ')).Count -eq 1 -and $out -match 'demo-repo pickup') $out
     Check 'the task carries the nightly time' ($out -match '-NightlyAt 03:00') $out
     $src = Get-Content $script -Raw
-    Check 'a due launch checks the CLI sign-in before choosing or launching' ($src.IndexOf('auth status') -gt 0 -and $src.IndexOf('auth status') -lt $src.IndexOf('choose-only') -and $src -match 'Resolve-Launch [^\r\n]*-AssertSignedIn \$assertSignedIn') 'a signed-out CLI registers a session that dies on its first turn'
+    Check 'a due launch checks the CLI sign-in before choosing or launching' ($src.IndexOf('Assert-SignedIn') -gt 0 -and $src.IndexOf('Assert-SignedIn') -lt $src.IndexOf('choose-only') -and $src -match 'Resolve-Launch [^\r\n]*-AssertSignedIn \$assertSignedIn') 'a signed-out CLI registers a session that dies on its first turn'
     Check 'the task is never registered elevated' ((Get-Content $script -Raw) -notmatch 'RunLevel\s+Highest') 'an elevated task runs user-writable scripts with admin rights'
 
     # macOS: a per-user launchd agent, built here whatever this machine is.
@@ -201,6 +201,15 @@ try {
     $signedOut = try { Resolve-Launch -Now $sun2 -StateDir $nosign -Name demo -NightlyAt $at -HasGoIssue $no -AssertSignedIn { param($r) throw "signed out ($r)" }; 'no error' } catch { "$_" }
     Check 'burn: a signed-out poll reports it, not the stale reading the failed refresh leaves' ($signedOut -eq 'signed out (burn)') "$signedOut"
     Check 'a signed-out poll writes no launch stamp, so the next poll can retry' (-not (Test-Path (Join-Path $nosign 'demo.last-launch')))
+    Check 'burn: a signed-out poll does not mark tonight''s nightly handled' (-not (Test-Path (Join-Path $nosign 'demo.last-nightly')))
+    $signedOut = try { Resolve-Launch -Now $sun2 -StateDir $nosign -Name demo -NightlyAt $at -HasGoIssue $no -PickupRunning $yes -AssertSignedIn { param($r) throw "signed out ($r)" }; 'no error' } catch { "$_" }
+    Check 'burn: a signed-out poll reports it even when the listing reads as running' ($signedOut -eq 'signed out (burn)') "$signedOut"
+    $fresh = Join-Path $tmp 'no-state-yet'
+    $signedOut = try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh demo $sun2 'nightly'; 'no error' } catch { "$_" }
+    Check 'signed out on a first poll: the state folder is made and NOT SIGNED IN logged before the poll fails' ($signedOut -match 'not signed in' -and (Get-Content (Join-Path $fresh 'demo.log') -Raw -ErrorAction SilentlyContinue) -match 'nightly NOT SIGNED IN') "$signedOut"
+    $signedIn = Join-Path $tmp 'signed-in'
+    Assert-SignedIn { $global:LASTEXITCODE = 0 } $signedIn demo $sun2 'nightly'
+    Check 'signed in: the check passes and writes nothing' (-not (Test-Path $signedIn))
     Check 'burn: a burn-window poll stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
     $held = Join-Path $tmp 'burn-held'
     New-Item -ItemType Directory -Force -Path $held | Out-Null
