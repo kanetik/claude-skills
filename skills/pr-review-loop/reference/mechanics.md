@@ -171,6 +171,40 @@ If a shell mangles the body, fall back to `--body-file` (write `@codex review` t
 gh api graphql -f id="<node_id>" -f query='mutation($id:ID!){ deleteIssueComment(input:{id:$id}){ clientMutationId } }'
 ```
 
+## The opening review — the built-in `/code-review`
+
+`code-review` in `opening_reviewers` means Claude Code's built-in `/code-review` skill, run once per PR in its first round (SKILL.md step 2, "The opening review"). It is invoked in this context, runs synchronously, and posts its own findings as inline PR comments.
+
+**1. Is it available?** The built-in is the `code-review` entry in your skill listing with no plugin prefix, whose description takes an effort level and `--comment`. A plugin skill such as `<plugin>:code-review` is a different reviewer with a different interface; never invoke one in its place. Absent → skip the opening review for the run and say so once ("Opening review: built-in /code-review not installed, skipping."). Nothing is posted, since nothing ran.
+
+**2. Target it by URL, and only where the login is readable.** Pass the PR's URL, `https://github.com/<owner>/<repo>/pull/<num>`, never a bare number: a number resolves against the working directory's repo, which on a cross-repo run or a `repo <checkout>` run from elsewhere is a different repo, and it would review and comment on someone else's PR. Where the authenticated login cannot be read (`gh api user --jq .login` fails; `$ME` below is that login), skip it for the run and say so once: the record lookup and step 5's comment list below both select by that login, so with it unreadable the review could run twice and its threads could never be told from a person's.
+
+**3. Is it owed?** Read the record — the loop's own PR comment, by the authenticated account, carrying `<!-- pr-review-loop: opening-review reviewer=code-review`:
+
+```bash
+gh api --paginate "repos/<owner>/<repo>/issues/<num>/comments" \
+  --jq ".[] | select(.user.login == \"$ME\") | select(.body | contains(\"<!-- pr-review-loop: opening-review reviewer=code-review\")) | [.id, .body] | @json"
+```
+
+Present → it has run on this PR, whatever the record says came of it; never again. A record with no `outcome=` is a run that was interrupted before step 5: rebuild its comment list from the record's `baseline=` as step 5 does, and edit the record. Absent, but a PR commit carries a `PR-Review-Loop` trailer → the PR is past its first round, so it is not owed either: skip, post nothing.
+
+**4. Record, then run.** Record first, so a crash between the two loses a run and never repeats one. Take the newest review-comment id on the PR (`gh api --paginate "repos/<owner>/<repo>/pulls/<num>/comments" --jq '.[].id'`, the highest, or `0` where there is none) as the baseline, and write it into the record, so a run interrupted after the review posted can still find its comments:
+
+```bash
+gh pr comment <num> --body-file <tmp>/opening-review.md   # "Ran the built-in /code-review on <sha> (opening review)."
+                                                          # last line: <!-- pr-review-loop: opening-review reviewer=code-review sha=<sha> baseline=<id> -->
+```
+
+Invoke the skill with the arguments `high <PR URL> --comment`. **Always `high`**: never `max` or `ultra`, which start many reviewers or a cloud review, and never `--fix`, which edits the tree — this loop is the only thing that touches code. **Pass no `--max-findings`**: the value is remembered across the user's later runs. The effort level is remembered the same way, so the user's next bare `/code-review` runs at `high`; say that once in the round report.
+
+**5. Note what it posted.** Its comments carry no marker and post under the account the loop runs as, one single-comment review per finding, each body opening with its label (`Important:`, `Nit (optional):`), so the record is the only reliable thing that tells them from a person's. Its own are the review comments by the authenticated account above the baseline that open a thread (no `in_reply_to_id`) and carry no `<!-- pr-review-skeptic -->` marker — the loop's replies are replies, and skeptic's comments carry the marker. Edit the record so its marker lists them — `outcome=posted comments=<id>,<id>…`, or `outcome=none` where it posted nothing:
+
+```bash
+gh api "repos/<owner>/<repo>/issues/comments/<record id>" -X PATCH -F "body=@<tmp>/opening-review.md"
+```
+
+A thread whose first comment is in that list is an opening-review finding, on every later wake. A finding it reported to you that did not land on the PR goes in the round's dispositions comment, like any threadless finding (`reference/evaluation.md`).
+
 ## The skeptic reviewer — a local skill that posts to the PR
 
 `skeptic` in `reviewers` means the sibling **`pr-review-skeptic`** skill. Half the machinery above doesn't apply to it — nothing is requested, nothing is triggered, nothing is polled — but its output lands in exactly the same place a bot's does: a review on the PR, with a thread per finding. Everything downstream of that (step 5 evaluation, replies, resolution, step 4 convergence) is identical.
@@ -243,7 +277,7 @@ The one reading to avoid: a run that produced no review is not the same as a run
 
 @-mention a bot in a reply only when the mention reaches the reviewing bot AND it acts on mentions. `@codex` does — lead Codex replies with it. Copilot's reviewer (`copilot-pull-request-reviewer`) does **not** act on reply mentions, and `@copilot` routes to a different bot (`copilot-swe-agent`) which misfires — reply to Copilot **without** a mention. For a new bot, mention only if you know its handle reaches the reviewer; if unsure, post unmentioned.
 
-**Never mention on a skeptic thread.** There is no account behind it to notify — the review posted under the user's own — so a mention either does nothing or pings the user about their own thread. Its next run reads the reply as text, from the thread; that is the whole channel. Write for that reader: state the disposition and the reasoning in the reply itself rather than pointing at a commit, since a bare "fixed in abc123" tells a reader who re-finds the defect nothing about what was decided.
+**Never mention on a skeptic or opening-review thread.** There is no account behind it to notify — the review posted under the user's own — so a mention either does nothing or pings the user about their own thread. Its next run reads the reply as text, from the thread; that is the whole channel. Write for that reader: state the disposition and the reasoning in the reply itself rather than pointing at a commit, since a bare "fixed in abc123" tells a reader who re-finds the defect nothing about what was decided.
 
 ### Checking that a skeptic review was produced by the skill
 
@@ -255,7 +289,7 @@ gh api --paginate "repos/<owner>/<repo>/pulls/<num>/comments" \
        | select(.body | test(\"<!-- pr-review-skeptic: (scope=(whole|delta) )?unit=[0-9c][0-9c,]* -->[[:space:]]*<!-- pr-review-skeptic -->[[:space:]]*$\") | not) | .html_url"
 ```
 
-Select by review id, not by time: a review's inline comments are not timestamped after its `submitted_at`, while every comment the run posts — inline, file-level or reply — carries a review id at or above the new review's. Run it as the skeptic invocation returns, before this round posts any reply of its own: by then every comment in that id range is skeptic's. Where the login cannot be read, drop the `.user.login` filter rather than matching an empty string, which would select nothing and pass. Any output fails the gate: skeptic was not run as the skill. Say so and name the comments. Their findings are still real, so triage them, and say in the round report that their attribution is missing, so step 9's share is computed without them. Never edit or re-post skeptic's comments to repair them; invoke skeptic through the skill tool on the next round.
+Select by review id, not by time: a review's inline comments are not timestamped after its `submitted_at`, while every comment the run posts — inline, file-level or reply — carries a review id at or above the new review's. Run it as the skeptic invocation returns, before this round posts any reply of its own and before the opening review runs, whose unmarked comments post under the same account: by then every comment in that id range is skeptic's. Where the login cannot be read, drop the `.user.login` filter rather than matching an empty string, which would select nothing and pass. Any output fails the gate: skeptic was not run as the skill. Say so and name the comments. Their findings are still real, so triage them, and say in the round report that their attribution is missing, so step 9's share is computed without them. Never edit or re-post skeptic's comments to repair them; invoke skeptic through the skill tool on the next round.
 
 ## The closure check (SKILL.md step 5)
 

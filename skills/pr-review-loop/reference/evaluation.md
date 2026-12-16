@@ -108,7 +108,7 @@ Not "did the diff touch this line" — is it part of the job this change came to
 
 ## Minor findings are batched or acknowledged, never fixed in the round
 
-**`LOW` findings, and findings about prose that describes code at any severity, do not get a fix in the round** — Copilot's excepted, for the reason in "Triaging the first pass". Prose that describes code is comments, docstrings, READMEs, docs and the PR description. Prose a program or an agent *executes* — configuration, a prompt, instructions in a skill — is behaviour and is triaged like code. A finding about prose that describes code that arrives at `MEDIUM` is read as `LOW` here; skeptic's own scale puts it there.
+**`LOW` findings, and findings about prose that describes code at any severity, do not get a fix in the round** — Copilot's excepted, for the reason in "Triaging the first pass". Prose that describes code is comments, docstrings, READMEs, docs and the PR description. Prose a program or an agent *executes* — configuration, a prompt, instructions in a skill — is behaviour and is triaged like code. A finding about prose that describes code that arrives at `MEDIUM` is read as `LOW` here; skeptic's own scale puts it there. A finding the opening review marks a nit is read as `LOW` too, whatever it is about.
 
 Two courses, and no third:
 
@@ -133,7 +133,7 @@ Provenance is also the round-level signal that the work has changed character �
 
 **The test is the reviewer's range, not the presence of a tag.** A finding counts toward the share when the reviewer that produced it had **the whole change in range**, and is excluded only when that reviewer is known to have been **delta-scoped**. Concretely:
 
-- **A bot** — Copilot, or any review bot — reads the whole PR diff. Its findings count.
+- **A bot** — Copilot, or any review bot — reads the whole PR diff. Its findings count. So do the opening review's.
 - **Skeptic on a first run**: every reviewer had the whole change. They count, and their attribution lines carry no `scope=`, because none is written on a first run.
 - **Skeptic on a later run** carries the range in the attribution line just above each comment's marker — `scope=whole` or `scope=delta`, alongside a `unit=`, as in `<!-- pr-review-skeptic: scope=delta unit=2 -->`. **Read the `scope=` attribute, not the whole line**: the line always carries a unit as well, so a match on the literal `<!-- pr-review-skeptic: scope=whole -->` finds nothing. Count `scope=whole`, exclude `scope=delta`. It is a separate line from the plain `<!-- pr-review-skeptic -->` marker, which is unchanged and is still what identifies the comment. **A finding with no comment carries its scope in the review body**, under the tier-3 heading that lists it — read it from there. Those findings exist by construction (a `D` path, a file the change never touched), so a rule that looked only above comment markers would find no tag for them and void the whole round's share. The value is **uniform across a round**: a later run dispatches either content reviewers on the delta or a composition reviewer on the whole change, never both (`pr-review-skeptic` SKILL.md, stage 3).
 
@@ -245,6 +245,16 @@ Copilot reviews once per PR (SKILL.md step 4, "The first pass") and never comes 
   - `partial` or `not-addressed` → reply with the verdict and evidence, **no disposition marker**, and leave the thread open. It is an undecided finding again: it holds convergence until decided (SKILL.md step 4, "The first pass"), and the next round triages it like any other and fixes what is left. A second verdict short of `closed` on the same thread gets no third fix: where one answer is clear, take it as an owner call; otherwise it goes to the user (`Ask-user`).
 
 Fixes for Copilot comments go through the round like any other fix: the pre-push check, the commit, the push, and the reviewer's delta read of the result.
+
+## Triaging the opening review — the built-in `/code-review`
+
+It runs once, beside the first round (SKILL.md step 2), and its findings are triaged with that round's, as one batch: same lenses, same three questions, same courses. Its threads are identified by the comment ids in its record (`reference/mechanics.md`, "The opening review"), not by author: they post under the account the loop runs as, so they are reviewer findings to disposition, never a person's comments to wait on. Reply without a mention, stamp the marker, resolve. Three of its labels change the course:
+
+- **Nit → never a fix round of its own.** It is read as `LOW` ("Minor findings are batched or acknowledged"): `Batch-for-close` where it is worth changing, `Acknowledge-no-change` where it is correct and not worth it, `Reject-with-explanation` where it is wrong. Never fixed in the round it arrives, even a round that is fixing other things anyway; most of its output is nits, and fixing them as they come is what would turn its noise into rounds.
+- **Pre-existing → the provenance answer `pre-existing`** ("Whose code is this finding about?"), and the same evidence, not a verdict: confirm it with blame, then decide relatedness by question 3. Unrelated is `Create-issue-and-close`, or acknowledged or rejected on the merits; a defect the change made reachable is the change's and is fixed here.
+- **Important → no severity floor of its own.** Judge it as for any bot: would leaving it change behaviour on a path users reach? It is not accountable, so nothing it says holds convergence except an undecided thread, which is unresolved feedback like any other.
+
+It never re-reviews, so its fixes are read by the accountable reviewers' next delta review and by nothing of its own.
 
 ## Recording the decision — disposition replies
 
