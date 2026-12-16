@@ -127,16 +127,19 @@ $repoState = {
 }
 $now = Get-Date
 $pickupRunning = { Test-PickupRunning (& $claude agents --json 2>$null | Out-String) $name $now }
-$reason = Resolve-Launch -Now $now -StateDir $stateDir -Name $name -NightlyAt ([timespan]::Parse($NightlyAt)) -HasGoIssue $hasGo -PickupRunning $pickupRunning
-if (-not $reason) { return }
 # A signed-out CLI still registers a --bg session, which then dies on its first turn, so the launch check alone passes it.
-& $claude auth status *> $null
-if ($LASTEXITCODE) {
-    # Resolve-Launch already stamped this as a launch; nothing launched, so drop it or the 30-minute guard skips the next poll.
-    Remove-Item -LiteralPath (Join-Path $stateDir "$name.last-launch") -ErrorAction SilentlyContinue
-    Add-Content -LiteralPath (Join-Path $stateDir "$name.log") -Value "$($now.ToString('o')) $reason NOT SIGNED IN: run 'claude /login' in a terminal; the run is retried on the next poll.`n"
-    throw "claude is not signed in (claude auth status exit $LASTEXITCODE). Run 'claude /login'."
+$assertSignedIn = {
+    param($reason)
+    & $claude auth status *> $null
+    if ($LASTEXITCODE) {
+        # Resolve-Launch calls this before it creates the state folder, which a first poll may not have yet.
+        New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+        Add-Content -LiteralPath (Join-Path $stateDir "$name.log") -Value "$($now.ToString('o')) $reason NOT SIGNED IN: run 'claude /login' in a terminal; the run is retried on the next poll.`n"
+        throw "claude is not signed in (claude auth status exit $LASTEXITCODE). Run 'claude /login'."
+    }
 }
+$reason = Resolve-Launch -Now $now -StateDir $stateDir -Name $name -NightlyAt ([timespan]::Parse($NightlyAt)) -HasGoIssue $hasGo -PickupRunning $pickupRunning -AssertSignedIn $assertSignedIn
+if (-not $reason) { return }
 Push-Location $RepoDir
 try {
     # A running session cannot rename itself, so the name's issue is picked before launch.

@@ -207,7 +207,8 @@ function Resolve-Launch {
         [Parameter(Mandatory)][string] $Name,
         [Parameter(Mandatory)][timespan] $NightlyAt,
         [Parameter(Mandatory)][scriptblock] $HasGoIssue,
-        [scriptblock] $PickupRunning = { $false }
+        [scriptblock] $PickupRunning = { $false },
+        [scriptblock] $AssertSignedIn = {}
     )
     $launchStamp = Join-Path $StateDir "$Name.last-launch"
     $nightlyStamp = Join-Path $StateDir "$Name.last-nightly"
@@ -222,6 +223,8 @@ function Resolve-Launch {
     }
     $reason = Get-LaunchReason -Now $Now -NightlyAt $NightlyAt -LastNightlyDate $lastNightly -LastLaunch $lastLaunch -HasGoIssue $HasGoIssue -Burn:$burn -PickupRunning $PickupRunning
     if (-not $reason) { return $null }
+    # Before the usage hold: signed out, the usage refresh fails too, and in the burn window that hold would hide the cause.
+    & $AssertSignedIn $reason
     if (Get-UsageHold $StateDir $Now) { return $null }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     Set-Content -LiteralPath $launchStamp -Value ($Now.ToString('o'))

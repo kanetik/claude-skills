@@ -28,9 +28,7 @@ try {
     Check 'register makes exactly one task, named after the repo folder' (([regex]::Matches($out, 'register ')).Count -eq 1 -and $out -match 'demo-repo pickup') $out
     Check 'the task carries the nightly time' ($out -match '-NightlyAt 03:00') $out
     $src = Get-Content $script -Raw
-    Check 'a due launch checks the CLI sign-in before choosing or launching' ($src.IndexOf('auth status') -gt 0 -and $src.IndexOf('auth status') -lt $src.IndexOf('choose-only')) 'a signed-out CLI registers a session that dies on its first turn'
-    $signedOut = $src.Substring($src.IndexOf('auth status'), $src.IndexOf('choose-only') - $src.IndexOf('auth status'))
-    Check 'a signed-out poll drops its launch stamp, so the next poll can retry' ($signedOut -match 'Remove-Item[^\r\n]*last-launch') 'the 30-minute launch guard would skip the next poll'
+    Check 'a due launch checks the CLI sign-in before choosing or launching' ($src.IndexOf('auth status') -gt 0 -and $src.IndexOf('auth status') -lt $src.IndexOf('choose-only') -and $src -match 'Resolve-Launch [^\r\n]*-AssertSignedIn \$assertSignedIn') 'a signed-out CLI registers a session that dies on its first turn'
     Check 'the task is never registered elevated' ((Get-Content $script -Raw) -notmatch 'RunLevel\s+Highest') 'an elevated task runs user-writable scripts with admin rights'
 
     # macOS: a per-user launchd agent, built here whatever this machine is.
@@ -196,6 +194,13 @@ try {
     (Get-Item (Join-Path $bstate 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
     Check 'burn: a reading that could not be refreshed holds the burn' ($null -ne (Get-UsageHold $bstate $sun2))
     Check 'burn: the same stale reading outside the window does not hold' ($null -eq (Get-UsageHold $bstate ([datetime]'2026-10-23 02:00')))
+    $nosign = Join-Path $tmp 'burn-signed-out'
+    New-Item -ItemType Directory -Force -Path $nosign | Out-Null
+    Copy-Item (Join-Path $bstate 'usage.json') $nosign
+    (Get-Item (Join-Path $nosign 'usage.json')).LastWriteTime = $sun2.AddMinutes(-20)
+    $signedOut = try { Resolve-Launch -Now $sun2 -StateDir $nosign -Name demo -NightlyAt $at -HasGoIssue $no -AssertSignedIn { param($r) throw "signed out ($r)" }; 'no error' } catch { "$_" }
+    Check 'burn: a signed-out poll reports it, not the stale reading the failed refresh leaves' ($signedOut -eq 'signed out (burn)') "$signedOut"
+    Check 'a signed-out poll writes no launch stamp, so the next poll can retry' (-not (Test-Path (Join-Path $nosign 'demo.last-launch')))
     Check 'burn: a burn-window poll stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
     $held = Join-Path $tmp 'burn-held'
     New-Item -ItemType Directory -Force -Path $held | Out-Null
