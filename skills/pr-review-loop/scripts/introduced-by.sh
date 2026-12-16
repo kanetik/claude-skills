@@ -4,24 +4,26 @@ set -u
 usage() {
   cat >&2 <<'EOF'
 usage:
-  introduced-by.sh is-fix <title> [label]...   prints yes or no: is this PR a bug fix?
+  introduced-by.sh is-fix < title-and-labels   prints yes or no: is this PR a bug fix?
+                                               line 1 the title, then one label per line
   introduced-by.sh has-line < body             prints yes or no: does the body carry the line?
 EOF
   exit 2
 }
 
 # A bug fix is a conventional `fix` title (fix:, fix(scope):, fix!:), a title whose first word is
-# Fix, Fixes or Fixed, or a `bug` label. "Fixture ..." is not one.
+# Fix, Fixes or Fixed, or a `bug` label. "Fixture ..." is not one. The title arrives on stdin,
+# never as an argument: it is PR-author text, and a caller pasting it into a command line runs it.
 is_fix() {
-  [ $# -ge 1 ] || usage
-  title=$1; shift
-  if printf '%s\n' "$title" | grep -Eiq '^[[:space:]]*fix(\([^)]*\))?!?:|^[[:space:]]*fix(es|ed)?([[:space:]]|$)'; then
-    echo yes; return
+  verdict=no
+  IFS= read -r title || true
+  if printf '%s\n' "$title" | tr -d '\r' | grep -Eiq '^[[:space:]]*fix(\([^)]*\))?!?:|^[[:space:]]*fix(es|ed)?([[:space:]]|$)'; then
+    verdict=yes
   fi
-  for label in "$@"; do
-    if [ "$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')" = bug ]; then echo yes; return; fi
+  while IFS= read -r label || [ -n "$label" ]; do
+    if [ "$(printf '%s' "$label" | tr -d '\r' | tr '[:upper:]' '[:lower:]')" = bug ]; then verdict=yes; fi
   done
-  echo no
+  echo "$verdict"
 }
 
 has_line() {
@@ -30,7 +32,7 @@ has_line() {
 
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case $cmd in
-  is-fix) is_fix "$@" ;;
+  is-fix) is_fix ;;
   has-line) has_line ;;
   *) usage ;;
 esac

@@ -31,7 +31,7 @@ reviewers: [skeptic]
 # setting) must be OFF: this request is meant to be the only one.
 first_pass_reviewers: [copilot]
 
-# Reviewers run ONCE per PR, at its first engagement, beside the reviewers above: the only valid
+# Reviewers run ONCE per PR, in its first round, beside `reviewers` above: the only valid
 # entry is `code-review`, Claude Code's built-in /code-review, run at effort `high` with --comment
 # so its findings land on the PR as inline comments. Never re-run on a later round: its comments
 # carry no reviewer marker, so nothing on the PR can settle them, and a second run re-raises the

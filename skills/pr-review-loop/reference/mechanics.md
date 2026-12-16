@@ -173,11 +173,11 @@ gh api graphql -f id="<node_id>" -f query='mutation($id:ID!){ deleteIssueComment
 
 ## The opening review — the built-in `/code-review`
 
-`code-review` in `opening_reviewers` means Claude Code's built-in `/code-review` skill, run once per PR at its first engagement (SKILL.md step 2, "The opening review"). It is invoked in this context, runs synchronously, and posts its own findings as inline PR comments.
+`code-review` in `opening_reviewers` means Claude Code's built-in `/code-review` skill, run once per PR in its first round (SKILL.md step 2, "The opening review"). It is invoked in this context, runs synchronously, and posts its own findings as inline PR comments.
 
 **1. Is it available?** The built-in is the `code-review` entry in your skill listing with no plugin prefix, whose description takes an effort level and `--comment`. A plugin skill such as `<plugin>:code-review` is a different reviewer with a different interface; never invoke one in its place. Absent → skip the opening review for the run and say so once ("Opening review: built-in /code-review not installed, skipping."). Nothing is posted, since nothing ran.
 
-**2. Can it target this PR?** It takes a PR by number, and a number resolves against the working directory's repo. So run it only where the working directory's repo, by Preconditions' `gh repo view` resolution, is the PR's repo; otherwise skip it for this PR and say so once. A number resolved against the wrong repo reviews, and comments on, someone else's PR.
+**2. Target it by URL, and only where the login is readable.** Pass the PR's URL, `https://github.com/<owner>/<repo>/pull/<num>`, never a bare number: a number resolves against the working directory's repo, which on a cross-repo run or a `repo <checkout>` run from elsewhere is a different repo, and it would review and comment on someone else's PR. Where the authenticated login cannot be read (`gh api user --jq .login` fails; `$ME` below is that login), skip it for the run and say so once: the record lookup and step 5's comment list below both select by that login, so with it unreadable the review could run twice and its threads could never be told from a person's.
 
 **3. Is it owed?** Read the record — the loop's own PR comment, by the authenticated account, carrying `<!-- pr-review-loop: opening-review reviewer=code-review`:
 
@@ -186,18 +186,18 @@ gh api --paginate "repos/<owner>/<repo>/issues/<num>/comments" \
   --jq ".[] | select(.user.login == \"$ME\") | select(.body | contains(\"<!-- pr-review-loop: opening-review reviewer=code-review\")) | [.id, .body] | @json"
 ```
 
-Present → it has run on this PR, whatever the record says came of it; never again. Absent, but a PR commit carries a `PR-Review-Loop` trailer → the PR is past its first round, so it is not owed either: skip, post nothing.
+Present → it has run on this PR, whatever the record says came of it; never again. A record with no `outcome=` is a run that was interrupted before step 5: rebuild its comment list from the record's `baseline=` as step 5 does, and edit the record. Absent, but a PR commit carries a `PR-Review-Loop` trailer → the PR is past its first round, so it is not owed either: skip, post nothing.
 
-**4. Record, then run.** Record first, so a crash between the two loses a run and never repeats one. Note the newest review-comment id on the PR (`gh api --paginate "repos/<owner>/<repo>/pulls/<num>/comments" --jq '.[].id'`, the highest) as the baseline, then:
+**4. Record, then run.** Record first, so a crash between the two loses a run and never repeats one. Take the newest review-comment id on the PR (`gh api --paginate "repos/<owner>/<repo>/pulls/<num>/comments" --jq '.[].id'`, the highest, or `0` where there is none) as the baseline, and write it into the record, so a run interrupted after the review posted can still find its comments:
 
 ```bash
 gh pr comment <num> --body-file <tmp>/opening-review.md   # "Ran the built-in /code-review on <sha> (opening review)."
-                                                          # last line: <!-- pr-review-loop: opening-review reviewer=code-review sha=<sha> -->
+                                                          # last line: <!-- pr-review-loop: opening-review reviewer=code-review sha=<sha> baseline=<id> -->
 ```
 
-Invoke the skill with the arguments `high <num> --comment`. **Always `high`**: never `max` or `ultra`, which start many reviewers or a cloud review, and never `--fix`, which edits the tree — this loop is the only thing that touches code. **Pass no `--max-findings`**: the value is remembered across the user's later runs. The effort level is remembered the same way, so the user's next bare `/code-review` runs at `high`; say that once in the round report.
+Invoke the skill with the arguments `high <PR URL> --comment`. **Always `high`**: never `max` or `ultra`, which start many reviewers or a cloud review, and never `--fix`, which edits the tree — this loop is the only thing that touches code. **Pass no `--max-findings`**: the value is remembered across the user's later runs. The effort level is remembered the same way, so the user's next bare `/code-review` runs at `high`; say that once in the round report.
 
-**5. Note what it posted.** Its comments carry no marker and post under the account the loop runs as, so the record is the only thing that tells them from a person's. Once it returns, and before this round replies to anything, every review comment by the authenticated account above the baseline is its own. Edit the record so its marker lists them — `outcome=posted comments=<id>,<id>…`, or `outcome=none` where it posted nothing:
+**5. Note what it posted.** Its comments carry no marker and post under the account the loop runs as, one single-comment review per finding, each body opening with its label (`Important:`, `Nit (optional):`), so the record is the only reliable thing that tells them from a person's. Its own are the review comments by the authenticated account above the baseline that open a thread (no `in_reply_to_id`) and carry no `<!-- pr-review-skeptic -->` marker — the loop's replies are replies, and skeptic's comments carry the marker. Edit the record so its marker lists them — `outcome=posted comments=<id>,<id>…`, or `outcome=none` where it posted nothing:
 
 ```bash
 gh api "repos/<owner>/<repo>/issues/comments/<record id>" -X PATCH -F "body=@<tmp>/opening-review.md"
