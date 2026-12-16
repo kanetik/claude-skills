@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Self-check for scripts/first-pass.sh, scripts/call-sites.sh and scripts/review-depth.sh. Run it directly: sh selfcheck.sh
+# Self-check for scripts/first-pass.sh, scripts/introduced-by.sh, scripts/call-sites.sh and scripts/review-depth.sh. Run it directly: sh selfcheck.sh
 # Touches nothing outside its own temp directory.
 
 set -u
@@ -24,6 +24,22 @@ check "first-pass: a request that registered nothing is not-available even past 
 check "first-pass: a review that arrived after the wait still counts" \
   "$(printf 'requested=no\nreviewed=yes\nelapsed=900\nwait=600\n' | sh "$here/scripts/first-pass.sh" classify)" \
   arrived
+
+# --- introduced-by: which PRs are bug fixes, and whether the body carries the line ---
+IB="$here/scripts/introduced-by.sh"
+check "introduced-by: a conventional fix title is a fix" "$(sh "$IB" is-fix 'fix: drop the stale cache')" yes
+check "introduced-by: a scoped breaking fix is a fix" "$(sh "$IB" is-fix 'fix(sync)!: reorder writes')" yes
+check "introduced-by: a title starting Fix is a fix" "$(sh "$IB" is-fix 'Fix crash on rotate')" yes
+check "introduced-by: Fixes is a fix" "$(sh "$IB" is-fix 'Fixes #12 timeout')" yes
+check "introduced-by: Fixture is not a fix" "$(sh "$IB" is-fix 'Fixture cleanup')" no
+check "introduced-by: a feature is not a fix" "$(sh "$IB" is-fix 'feat: add export' enhancement)" no
+check "introduced-by: a bug label makes a fix" "$(sh "$IB" is-fix 'Tidy sync' docs Bug)" yes
+check "introduced-by: prefix is not a fix" "$(sh "$IB" is-fix 'prefix: fix later')" no
+check "introduced-by: a PR line is found" "$(printf 'Body.\r\n\r\nIntroduced by: #482\r\n' | sh "$IB" has-line)" yes
+check "introduced-by: unknown is found" "$(printf 'Introduced by: unknown\n' | sh "$IB" has-line)" yes
+check "introduced-by: a mention in prose is not the line" "$(printf 'This was Introduced by: #4 maybe\n' | sh "$IB" has-line)" no
+check "introduced-by: no line" "$(printf 'Fixes the thing.\n' | sh "$IB" has-line)" no
+check "introduced-by: an empty body has no line" "$(printf '' | sh "$IB" has-line)" no
 
 # --- closure check: a fix that covers two of three callers ---
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t closure)

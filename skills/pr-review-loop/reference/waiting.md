@@ -93,7 +93,7 @@ If `git pull` on wake brings in commits the loop didn't author (a teammate or au
 
 The first pass (SKILL.md step 4) waits on its bot with the same polling machinery, on a different bound. The record comment's `created_at` is the start; `first_pass_wait_seconds` is the bound; `scripts/first-pass.sh status` answers each tick (`reference/mechanics.md`). `pending` re-arms the wake; anything else ends the wait **without asking the user** — unlike a `reviewers` bot, a first-pass bot that does not answer is not a question, it is an outcome to record. `not-available` ends it on the first check.
 
-Nothing about it is carried in the wake payload: the record comment on the PR says whether the request was made, when, and how it ended.
+Nothing about it is carried in the wake payload: the record comment on the PR says whether the request was made, when, and how it ended. The opening review (SKILL.md step 2) is the same: it runs synchronously, so it is never waited on, and its record says whether it ran and which threads are its own.
 
 ## Timeout for unresponsive bots
 
