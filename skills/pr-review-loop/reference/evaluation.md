@@ -71,6 +71,8 @@ The honest test is a trade, so make it out loud: *what does this cost if left, a
 
 Not "did the diff touch this line" — is it part of the job this change came to do. A defect this change is responsible for is related even where the line predates it (a change that makes a broken path newly reachable owns that path). Work the change merely happens to sit near is not.
 
+**"It predates this PR" answers question 3 and nothing else.** It can make a real defect unrelated, which sends it to `Create-issue-and-close`. It is never a reason to reject or acknowledge one: a correct, worth-acting-on finding closed only because its line is older than the change leaves no record anywhere, and it ships. Reject on the merits, acknowledge on question 2, or file the issue.
+
 **First ask whether HEAD still has it.** A reviewer re-raising a finding against stale code is `Already-fixed` — reply naming the commit, stamp `disposition=fixed`, resolve. The table below has no row for it, and both routes through it record something false: `acknowledged` says the defect is there and being lived with, `rejected` says the code was kept as-is on the merits. Either one puts a false statement in the record and inflates a count a reader is told to audit your judgement by.
 
 | Correct? | Real problem? | Worth acting on? | Related? | Course |
