@@ -139,7 +139,7 @@ Read, and only read: leave the working tree and the object store exactly as you 
 
 **A bad value on an input someone supplies in the normal course is not cornered.** A config key, a workflow or CLI input, a form field: where an empty, malformed or out-of-range value makes the change crash, fail a check or do the wrong thing, that is one condition, not two, and it is a `FINDING`. The caller who mistypes it is the user this review exists for.
 
-Put those in a `NOTED` block instead. They reach the reader without asking anyone to do anything:
+Put cornered ones in a `NOTED` block instead. They reach the reader without asking anyone to do anything:
 
 ```
 NOTED
