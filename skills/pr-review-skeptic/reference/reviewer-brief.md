@@ -137,7 +137,9 @@ Read, and only read: leave the working tree and the object store exactly as you 
 
 **Real but cornered is not.** Something reachable only by ANDing two unusual conditions, or whose worst outcome is a later reader mildly worse off, is correct and is not worth anyone's round. **Do not turn it into a `FINDING` in order to be thorough** — that is the single biggest way an honest review becomes a treadmill, because every one of them costs the author a round, and that round owes another review, which finds more of them.
 
-Put those in a `NOTED` block instead. They reach the reader without asking anyone to do anything:
+**A bad value on an input someone supplies in the normal course is not cornered.** A config key, a workflow or CLI input, a form field: where an empty, malformed or out-of-range value makes the change crash, fail a check it should pass, or do the wrong thing, that is one condition, not two, and it is a `FINDING`. The caller who mistypes it is the user this review exists for.
+
+Put cornered ones in a `NOTED` block instead. They reach the reader without asking anyone to do anything:
 
 ```
 NOTED
