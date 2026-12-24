@@ -205,11 +205,28 @@ try {
     $signedOut = try { Resolve-Launch -Now $sun2 -StateDir $nosign -Name demo -NightlyAt $at -HasGoIssue $no -PickupRunning $yes -AssertSignedIn { param($r) throw "signed out ($r)" }; 'no error' } catch { "$_" }
     Check 'burn: a signed-out poll reports it even when the listing reads as running' ($signedOut -eq 'signed out (burn window)') "$signedOut"
     $fresh = Join-Path $tmp 'no-state-yet'
-    $signedOut = try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh demo $sun2 'nightly'; 'no error' } catch { "$_" }
+    $global:notified = 0
+    $notify = { $global:notified++; $global:LASTEXITCODE = 7 }
+    $noNotifier = { $global:LASTEXITCODE = 7; throw 'no notifier' }
+    $signedOut = try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh demo $sun2 'nightly' $noNotifier 3>$null; 'no error' } catch { "$_" }
     Check 'signed out on a first poll: the state folder is made and NOT SIGNED IN logged before the poll fails' ($signedOut -match 'not signed in' -and (Get-Content (Join-Path $fresh 'demo.log') -Raw -ErrorAction SilentlyContinue) -match 'nightly NOT SIGNED IN') "$signedOut"
+    Check 'signed out: a failed notification does not replace the sign-in error or its exit code' ($signedOut -match 'auth status exit 1\)') "$signedOut"
+    try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh demo $sun2 'nightly' $notify } catch { }
+    Check 'signed out: a failed notification is tried again on the next poll' ($global:notified -eq 1) "$global:notified"
+    if ($IsMacOS) {
+        $refused = Join-Path $tmp 'osascript-refused'
+        function osascript { $global:LASTEXITCODE = 1 }
+        try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $refused demo $sun2 'nightly' 3>$null } catch { }
+        Remove-Item Function:osascript
+        Check 'signed out: osascript exiting non-zero counts as a failed notification' ((Test-Path (Join-Path $refused 'demo.log')) -and -not (Test-Path (Join-Path $refused 'signed-out-notified')))
+    }
+    try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh other $sun2 'nightly' $notify } catch { }
+    Check 'signed out: one notification a day, whichever repo polls' ($global:notified -eq 1) "$global:notified"
+    try { Assert-SignedIn { $global:LASTEXITCODE = 1 } $fresh demo $sun2.AddDays(1) 'nightly' $notify } catch { }
+    Check 'signed out: it notifies again the next day' ($global:notified -eq 2) "$global:notified"
     $signedIn = Join-Path $tmp 'signed-in'
-    Assert-SignedIn { $global:authArgs = $args -join ' '; $global:LASTEXITCODE = 0 } $signedIn demo $sun2 'nightly'
-    Check 'signed in: the check passes and writes nothing' (-not (Test-Path $signedIn))
+    Assert-SignedIn { $global:authArgs = $args -join ' '; $global:LASTEXITCODE = 0 } $signedIn demo $sun2 'nightly' $notify
+    Check 'signed in: the check passes, writes nothing and notifies nobody' (-not (Test-Path $signedIn) -and $global:notified -eq 2)
     Check 'the sign-in check asks claude auth status' ($global:authArgs -eq 'auth status') "$global:authArgs"
     Check 'burn: a burn-window poll stands in for the nightly' ((Get-Content (Join-Path $bstate 'demo.last-nightly') -Raw).Trim() -eq '2026-10-25')
     $held = Join-Path $tmp 'burn-held'
