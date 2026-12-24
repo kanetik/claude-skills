@@ -235,13 +235,24 @@ function Resolve-Launch {
 }
 
 # A signed-out CLI still registers a --bg session, which then dies on its first turn, so a session that appears does not show the CLI can run it.
-function Assert-SignedIn($Claude, [string] $StateDir, [string] $Name, [datetime] $Now, [string] $Reason) {
+function Assert-SignedIn($Claude, [string] $StateDir, [string] $Name, [datetime] $Now, [string] $Reason,
+    [scriptblock] $Notify = {
+        if ($IsMacOS) { osascript -e 'display notification "Run claude /login in Terminal to start it again." with title "Issue pickup is signed out"' *> $null }
+    }) {
     & $Claude auth status *> $null
-    if (-not $LASTEXITCODE) { return }
+    $exit = $LASTEXITCODE
+    if (-not $exit) { return }
     # Resolve-Launch calls this before it creates the state folder, which a first poll may not have yet.
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     Add-Content -LiteralPath (Join-Path $StateDir "$Name.log") -Value "$($Now.ToString('o')) $Reason NOT SIGNED IN: run 'claude /login' in a terminal; no run starts until then.`n"
-    throw "claude is not signed in (claude auth status exit $LASTEXITCODE). Run 'claude /login'."
+    # One stamp for every repo: they share the sign-in, and each polls all day while it is out.
+    $stamp = Join-Path $StateDir 'signed-out-notified'
+    $today = $Now.ToString('yyyy-MM-dd')
+    if ((Get-Content -LiteralPath $stamp -ErrorAction SilentlyContinue) -ne $today) {
+        Set-Content -LiteralPath $stamp -Value $today
+        try { & $Notify } catch { Write-Warning "sign-in notification failed: $_" }
+    }
+    throw "claude is not signed in (claude auth status exit $exit). Run 'claude /login'."
 }
 
 function Complete-Launch {

@@ -169,7 +169,7 @@ pwsh -File scripts/pickup.ps1 -RepoDir C:\path\to\repo -Register -NightlyAt 01:0
 pwsh -File scripts/pickup.ps1 -RepoDir C:\path\to\repo -Unregister
 ```
 
-The `claude` CLI must be signed in for the user the job runs as (`claude /login` in a terminal); a desktop app's sign-in does not count. A due launch, and every poll in the burn window, first runs `claude auth status`, and while that reports signed out it logs `NOT SIGNED IN` and fails the poll without starting a session, so the run is retried once the CLI is signed in.
+The `claude` CLI must be signed in for the user the job runs as (`claude /login` in a terminal); a desktop app's sign-in does not count. A due launch, and every poll in the burn window, first runs `claude auth status`, and while that reports signed out it logs `NOT SIGNED IN` and fails the poll without starting a session, so the run is retried once the CLI is signed in. On macOS it also shows a notification, at most once a day across all repositories.
 
 The state folder, which holds the log, `usage.json` and the launch stamps, is `%LOCALAPPDATA%\pickup-issue` on Windows and `~/Library/Application Support/pickup-issue` on macOS (`Get-PickupStateDir`).
 
