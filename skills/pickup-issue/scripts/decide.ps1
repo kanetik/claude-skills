@@ -237,7 +237,10 @@ function Resolve-Launch {
 # A signed-out CLI still registers a --bg session, which then dies on its first turn, so a session that appears does not show the CLI can run it.
 function Assert-SignedIn($Claude, [string] $StateDir, [string] $Name, [datetime] $Now, [string] $Reason,
     [scriptblock] $Notify = {
-        if ($IsMacOS) { osascript -e 'display notification "Run claude /login in Terminal to start it again." with title "Issue pickup is signed out"' *> $null }
+        if ($IsMacOS) {
+            $out = osascript -e 'display notification "Run claude /login in Terminal to start it again." with title "Issue pickup is signed out"' 2>&1
+            if ($LASTEXITCODE) { throw "osascript exit ${LASTEXITCODE}: $out" }
+        }
     }) {
     & $Claude auth status *> $null
     $exit = $LASTEXITCODE
@@ -249,8 +252,8 @@ function Assert-SignedIn($Claude, [string] $StateDir, [string] $Name, [datetime]
     $stamp = Join-Path $StateDir 'signed-out-notified'
     $today = $Now.ToString('yyyy-MM-dd')
     if ((Get-Content -LiteralPath $stamp -ErrorAction SilentlyContinue) -ne $today) {
-        Set-Content -LiteralPath $stamp -Value $today
-        try { & $Notify } catch { Write-Warning "sign-in notification failed: $_" }
+        # Stamped only once sent, so a failed notification is tried again on the next poll.
+        try { & $Notify; Set-Content -LiteralPath $stamp -Value $today } catch { Write-Warning "sign-in notification failed: $_" }
     }
     throw "claude is not signed in (claude auth status exit $exit). Run 'claude /login'."
 }
